@@ -1,0 +1,96 @@
+# Logging in with a fingerprint, at ly: leave the password empty, press
+# Enter, then touch the reader (within 10 seconds).  Typing the password
+# still works as always.
+#
+# Enroll a finger first (as you; no doas needed):
+#
+#   fprintd-enroll               # the right index finger; -f left-thumb ...
+#   fprintd-verify               # try it
+#   fprintd-list $USER           # which fingers are enrolled
+#
+# Runs fprintd and polkit (modules/fp/fprintd, modules/po/polkit), which
+# talk over the D-Bus system bus of the network mixin.
+#
+# Settings (hosts/<name>.nix):
+#   fingerprint-driver   "stock" (the default): nixpkgs' libfprint, for the
+#                        readers it supports (https://fprint.freedesktop.org/supported-devices.html)
+#                        "validity": libfprint with the validity/VCSFW driver,
+#                        for the ThinkPad X280 (06cb:009a) and other
+#                        Synaptics/Validity readers that stock libfprint
+#                        lacks (github.com/MaezrFulldive/thinkpadx280-fprintd,
+#                        pinned in pins.json)
+{ lib, sources, name, settings, host, pkgs, desktop-pkgs, has-mixin, ... }:
+
+let
+  p = desktop-pkgs;
+  driver = settings.fingerprint-driver or "stock";
+
+  validity = rec {
+    data = p.callPackage "${sources.thinkpadx280-fprintd}/nix/libfprint-validity-data.nix" { };
+    # nixpkgs' libfprint patches (new reader ids) are backports of upstream
+    # commits; the driver's newer source has them already, except two
+    # FocalTech ids, whose patch doesn't apply to it
+    libfprint = (p.callPackage "${sources.thinkpadx280-fprintd}/nix/libfprint-validity.nix" {
+      libfprint-validity-data = data;
+    }).overrideAttrs { patches = [ ]; };
+    fprintd = p.fprintd.override { inherit libfprint; };
+  };
+
+  fprintd =
+    if driver == "stock" then p.fprintd
+    else if driver == "validity" then validity.fprintd
+    else throw "hosts/${name}.nix: fingerprint-driver = \"${driver}\": it's \"stock\" or \"validity\"";
+
+  # Let you enroll and check your own fingerprints without typing a
+  # password: the default rule only allows that to someone "at the
+  # machine", which polkit can't tell without logind.  (Enrolling for
+  # another user still takes root: doas fprintd-enroll <user>.)
+  rules = p.writeTextDir "share/polkit-1/rules.d/50-sixos-fprintd.rules" ''
+    polkit.addRule(function (action, subject) {
+      if ((action.id == "net.reactivated.fprint.device.enroll" ||
+           action.id == "net.reactivated.fprint.device.verify") &&
+          subject.user == "${settings.username}") {
+        return polkit.Result.YES;
+      }
+    });
+  '';
+
+  # ly: the password first (as before); if it's empty or wrong, the
+  # fingerprint.  (ly allows an empty password by default.)
+  pam-ly = pkgs.writeText "pam-ly" ''
+    auth     sufficient ${p.linux-pam}/lib/security/pam_unix.so nodelay
+    auth     sufficient ${fprintd}/lib/security/pam_fprintd.so timeout=10
+    auth     required   ${p.linux-pam}/lib/security/pam_deny.so
+    account  required   ${p.linux-pam}/lib/security/pam_unix.so
+    password required   ${p.linux-pam}/lib/security/pam_unix.so sha512
+    session  required   ${p.linux-pam}/lib/security/pam_unix.so
+  '';
+in
+assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin needs the network mixin (for the D-Bus system bus)";
+{
+  # fprintd-enroll and friends; fprintd's and polkit's share/polkit-1
+  # (the actions, our rule); pkcheck, pkaction
+  # (nixpkgs' `polkit` is its bin output; its D-Bus policy and actions
+  # are in `out`)
+  sw.__input.paths.__append = [ fprintd p.polkit.bin p.polkit.out rules ];
+
+  # polkitd becomes this user (nixpkgs builds it for "polkituser"); site
+  # users must have uids from 1000 to 59999
+  users.polkituser.__assign = {
+    uid = 59001;
+    home-directory = "/var/empty";
+  };
+
+  targets.dbus.__input.packages.__append = [ fprintd p.polkit.out ];
+  targets.polkit.__assign = host.services.polkit {
+    package = p.polkit.out;
+    after = [ host.targets.dbus ];
+  };
+  targets.fprintd.__assign = host.services.fprintd {
+    package = fprintd;
+    after = [ host.targets.dbus host.targets.polkit ];
+  };
+}
+// lib.optionalAttrs (has-mixin "desktop") {
+  extra-configuration-links."etc/pam.d/ly".__assign = pam-ly;
+}

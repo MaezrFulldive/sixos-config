@@ -8,8 +8,9 @@
 #     `source=/etc/mango/sixos.conf`, which adds the clipboard, screenshot and
 #     media keys (sixos-conf below).  Keep that line if you copy the config to
 #     ~/.config/mango/, and these keep working and updating.
-#   - portals (screen sharing, screenshots, file pickers, secrets) and the
-#     keyring start on demand over D-Bus; the files that say which portal
+#   - portals (screen sharing, screenshots, file pickers, secrets), the
+#     keyring and mako (notifications; `notify-send hi`, `makoctl dismiss`)
+#     start on demand over D-Bus; the files that say which portal
 #     does what are in sw/etc/xdg (XDG_CONFIG_DIRS)
 { lib
 , desktop-pkgs
@@ -44,6 +45,7 @@ let
     NIX_SSL_CERT_FILE = ca-file;
     EDITOR = "vim";
     TERMINAL = "foot";                      # for launchers starting terminal programs
+    NIXOS_OZONE_WL = "1";                   # nixpkgs' Electron programs (Discord ...) run on Wayland, not X11
   } // lib.optionalAttrs (browser != null) {
     BROWSER = browser.command;
   };
@@ -201,6 +203,7 @@ in
     xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
     pipewire wireplumber    # sound; `wpctl status` shows the devices
     wl-clipboard            # wl-copy, wl-paste
+    mako libnotify          # notifications (started by the first one), notify-send
     cliphist wl-clip-persist
     gnome-keyring gcr_4 libsecret   # passwords for programs; gcr asks for the keyring password
     grim slurp wayfreeze satty      # screenshots

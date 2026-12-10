@@ -17,9 +17,10 @@ and builds the host from it.
 
 | | |
 | --- | --- |
-| [`hosts/`](hosts) | one file per machine, named after it: its settings and its list of mixins |
-| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `firefox`, `qutebrowser`, `sshd` ([docs/mixins.md](docs/mixins.md)) |
-| [`modules/`](modules) | services of our own, next to sixos's: NetworkManager, wpa_supplicant, the D-Bus system bus, earlyoom ([docs/services.md](docs/services.md)) |
+| [`hosts/`](hosts) | one file per machine, named after it: its settings and its list of mixins. `slave1` (ThinkPad X280, programming), `falcon` (art laptop) |
+| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `art`, `fingerprint`, `sshd` ([docs/mixins.md](docs/mixins.md)) |
+| [`profiles/`](profiles) | lists of mixins that machines share: `common` (every machine), `server`, `laptop` |
+| [`modules/`](modules) | services of our own, next to sixos's: NetworkManager, wpa_supplicant, the D-Bus system bus, polkit, fprintd, Syncthing, earlyoom ([docs/services.md](docs/services.md)) |
 | [`site/`](site) | what sixos reads besides the hosts: `overlay.nix` (every machine at once), `globals.nix`, `subnets.nix`, `tags.nix` |
 | [`pins.json`](pins.json) | which sixos and nixpkgs, updated weekly (below) |
 | [`patches/sixos/`](patches/sixos) | our changes to sixos, applied to the pinned upstream at build time |
@@ -28,17 +29,20 @@ and builds the host from it.
 A host:
 
 ```nix
-# hosts/laptop.nix
-{ mixins, ... }:
+# hosts/slave1.nix
+{ mixins, profiles, ... }:
 
 {
   settings = {
     username = "maezr";
     root-disk-modules = [ "nvme" ];
+    fingerprint-driver = "validity";
     # packages = pkgs: with pkgs; [ thunderbird ];
   };
 
-  mixins = with mixins; [ base boot-uefi network rescue-tools desktop firefox qutebrowser ];
+  # the laptop profile (the generic default, the desktop, browsers, apps,
+  # Syncthing), then what only this machine has
+  mixins = profiles.laptop ++ (with mixins; [ dev fingerprint ]);
 }
 ```
 
@@ -47,7 +51,7 @@ A host:
 On a machine:
 
 ```sh
-doas vim /etc/sixos/hosts/laptop.nix     # change something
+doas vim /etc/sixos/hosts/slave1.nix     # change something
 sixos-rebuild switch                     # build it, switch to it, boot it from now on
 sixos-rebuild switch --update            # git pull first: new pins, changes from other machines
 ```
@@ -55,7 +59,7 @@ sixos-rebuild switch --update            # git pull first: new pins, changes fro
 Anywhere with Nix, to build a machine without installing it:
 
 ```sh
-nix-build -A hosts.laptop.configuration
+nix-build -A hosts.slave1.configuration
 ```
 
 The [docs](docs/README.md) cover the rest: [configuring a machine](docs/configuring.md),
@@ -74,6 +78,7 @@ pinned:
 | sixos | [codeberg.org/amjoseph/sixos](https://codeberg.org/amjoseph/sixos) `master` | [`26c564b4b4c1`](https://codeberg.org/amjoseph/sixos/commit/26c564b4b4c1957259b065636e71f4ef87da0295) |
 | kernel, firmware, ly, mango, desktop | nixpkgs `nixos-26.05` | [`0dc498bfe49b`](https://github.com/NixOS/nixpkgs/commit/0dc498bfe49baeb18b0f9891e800b53bb2603193) |
 | base system (s6, busybox, doas, nix) | nixpkgs, as pinned by sixos | [`38edd08881ce`](https://github.com/NixOS/nixpkgs/commit/38edd08881ce4dc24056eec173b43587a93c990f) |
+| fingerprint driver (mixins/fingerprint.nix) | [github.com/MaezrFulldive/thinkpadx280-fprintd](https://github.com/MaezrFulldive/thinkpadx280-fprintd) `main` | [`9d8a7c8ee39e`](https://github.com/MaezrFulldive/thinkpadx280-fprintd/commit/9d8a7c8ee39ed2c94eac4cd098a5163885d31090) |
 <!-- pins:end -->
 
 - **Every Monday** the [update workflow](.github/workflows/update.yml) moves

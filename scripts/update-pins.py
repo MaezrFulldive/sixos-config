@@ -79,6 +79,7 @@ def sixos_base_nixpkgs(sixos_url, rev):
 
 def update_readme(pins):
     s, d, b = pins["sixos"], pins["nixpkgs-desktop"], pins["nixpkgs-base"]
+    f = pins["thinkpadx280-fprintd"]
     base_rev = re.search(r"/archive/([0-9a-f]{40})", b["url"])
     base_rev = base_rev.group(1) if base_rev else b["url"]
     table = "\n".join([
@@ -90,6 +91,8 @@ def update_readme(pins):
         f"| [`{d['rev'][:12]}`]({d['url']}/commit/{d['rev']}) |",
         f"| base system (s6, busybox, doas, nix) | nixpkgs, as pinned by sixos "
         f"| [`{base_rev[:12]}`](https://github.com/NixOS/nixpkgs/commit/{base_rev}) |",
+        f"| fingerprint driver (mixins/fingerprint.nix) | [{f['url'].split('//')[1]}]({f['url']}) `{f['branch']}` "
+        f"| [`{f['rev'][:12]}`]({f['url']}/commit/{f['rev']}) |",
     ])
     text = open(README).read()
     new = re.sub(r"(<!-- pins:begin -->\n).*?(\n<!-- pins:end -->)",
@@ -145,6 +148,15 @@ def main():
                        f"({d['url']}/compare/{d['rev']}...{rev})")
         d["rev"] = rev
         d["sha256"] = prefetch_tarball(f"{d['url']}/archive/{rev}.tar.gz")
+
+    # the fingerprint driver (its own repository, follows its main branch)
+    f = pins["thinkpadx280-fprintd"]
+    rev = branch_head(f["url"], f["branch"])
+    if rev != f["rev"]:
+        changes.append(f"thinkpadx280-fprintd: {f['rev'][:12]} -> {rev[:12]} "
+                       f"({f['url']}/compare/{f['rev']}...{rev})")
+        f["rev"] = rev
+        f["sha256"] = prefetch_tarball(f"{f['url']}/archive/{rev}.tar.gz")
 
     changed = json.dumps(pins, sort_keys=True) != old
     if changed:

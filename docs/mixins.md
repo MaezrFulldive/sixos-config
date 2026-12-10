@@ -5,28 +5,27 @@ parts: **settings** (your user name, the disk driver, extra programs) and the
 **mixins** it is made of, in order:
 
 ```nix
-# hosts/laptop.nix
-{ mixins, ... }:
+# hosts/slave1.nix
+{ mixins, profiles, ... }:
 
 {
   settings = {
     username = "me";
     root-disk-modules = [ "nvme" ];
-    packages = pkgs: with pkgs; [ helix thunderbird ];
+    packages = pkgs: with pkgs; [ thunderbird ];
   };
 
-  mixins = with mixins; [
-    base
-    boot-uefi
-    network
-    rescue-tools
-    desktop
-    firefox
-  ];
+  mixins = profiles.laptop ++ (with mixins; [
+    dev
+    fingerprint
+  ]);
 }
 ```
 
-`nix-build /etc/sixos -A hosts.laptop.configuration` builds it, and
+`profiles.laptop` is a list of mixins too ([below](#profiles)), and so is
+the whole: `with mixins; [ base boot-uefi network ... ]` works as well.
+
+`nix-build /etc/sixos -A hosts.slave1.configuration` builds it, and
 `sixos-rebuild switch` builds the host named like the machine it runs on.
 
 ## The mixins
@@ -40,9 +39,14 @@ Each is a file (or a directory with a `default.nix`) in
 | [`boot-uefi`](../mixins/boot-uefi.nix) | GRUB (UEFI) on the `ESP` partition, the root on the `sixos` partition, the kernel and firmware: the disk layout the installer makes | `root-disk-modules`, `console` |
 | [`network`](../mixins/network.nix) | NetworkManager (`nmtui`), wpa_supplicant, the D-Bus system bus | `networkmanager-settings` |
 | [`rescue-tools`](../mixins/rescue-tools.nix) | git, curl, ssh, rsync, w3m, tmux, disk tools ... enough to repair the machine from its own console | |
-| [`desktop`](../mixins/desktop/default.nix) | ly on tty1 starting mango, with foot, rofi, sound, screenshots, clipboard history, portals, the keyring ([`session.nix`](../mixins/desktop/session.nix)) | `session-commands`, `ly-settings` |
+| [`desktop`](../mixins/desktop/default.nix) | ly on tty1 starting mango, with foot, rofi, sound, notifications (mako), Iosevka as the monospace font, screenshots, clipboard history, portals, the keyring ([`session.nix`](../mixins/desktop/session.nix)) | `session-commands`, `ly-settings` |
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
+| [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
+| [`syncthing`](../mixins/syncthing.nix) | Syncthing, running as you from boot; set it up at <http://127.0.0.1:8384> | `username` |
+| [`dev`](../mixins/dev.nix) | Helix with rust-analyzer, clangd and taplo; Rust (cargo, clippy, rustfmt), gcc, make, cmake, bear, gdb, lldb; Claude Code | |
+| [`art`](../mixins/art/default.nix) | Krita, GIMP, Blender, Septabee ([`septabee.nix`](../mixins/art/septabee.nix): the archive must be added to the Nix store by hand) | `septabee-archive` |
+| [`fingerprint`](../mixins/fingerprint.nix) | fingerprint login at ly (empty password, Enter, touch): fprintd, polkit, the PAM setup; `fprintd-enroll` as you | `fingerprint-driver` (`"stock"` or `"validity"`) |
 | [`sshd`](../mixins/sshd.nix) | sshd, key logins only, for pushing updates from another machine | |
 
 The defaults of the settings several mixins share (`uid = 1000`,
@@ -117,19 +121,28 @@ infusion) right into its list.
 Every function in the list is called as a mixin; every attrset that isn't
 one of the named mixins is applied as an infusion as it is.
 
-## Sharing a list
+## Profiles
 
-Lists inside the list are flattened, so a set of mixins can be named once:
+A profile is a list of mixins that several machines share, in
+[`profiles/`](../profiles), and a host file gets them as `profiles`:
+
+| profile | mixins | for |
+| --- | --- | --- |
+| [`common`](../profiles/common.nix) | `base boot-uefi network rescue-tools` | every machine: the generic default |
+| [`server`](../profiles/server.nix) | `common` + `sshd` | machines without a screen |
+| [`laptop`](../profiles/laptop.nix) | `common` + `desktop firefox qutebrowser apps syncthing` | every laptop |
+
+What only one machine has goes after the profile, in its host file:
+`slave1` adds `dev` and `fingerprint`, `falcon` adds `art`.
+
+A profile is a file that takes `{ mixins, profiles }` and returns a list
+(lists inside the list are flattened), so one can build on another:
 
 ```nix
-{ mixins, ... }:
-let
-  common = with mixins; [ base boot-uefi network rescue-tools ];
-in
-{
-  settings = { ... };
-  mixins = common ++ (with mixins; [ desktop firefox ]);
-}
+# profiles/laptop.nix
+{ mixins, profiles }:
+
+profiles.common ++ (with mixins; [ desktop firefox ])
 ```
 
 ## A machine written from scratch

@@ -1,0 +1,24 @@
+# Art: Krita (painting), GIMP (images), Blender (3D) and Septabee
+# (./septabee.nix).
+#
+# Settings (hosts/<name>.nix):
+#   septabee-archive   which Septabee build to install, when there is a
+#                      newer one than ./septabee.nix's:
+#                      { name = "septabee_linux_B_T34.7z"; sha256 = "..."; }
+#                      (sha256: `nix-hash --type sha256 --flat --base32 FILE`)
+#
+# mango has no drawing-tablet support yet: a pen works as a mouse at best,
+# without pressure.
+{ lib, settings, desktop-pkgs, ... }:
+
+{
+  sw.__input.paths.__append = with desktop-pkgs; [
+    krita
+    gimp
+    blender
+    (import ./septabee.nix {
+      inherit lib desktop-pkgs;
+      archive = settings.septabee-archive or null;
+    })
+  ];
+}

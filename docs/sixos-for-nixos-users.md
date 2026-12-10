@@ -42,7 +42,7 @@ the way nixpkgs is built: by applying a list of overlays
 sixos supplies the first ones (defaults), your host file is one more, and
 sixos finishes with a few that compute the system from the result.
 
-`/etc/sixos/hosts/laptop.nix` becomes such an overlay. Here it is written
+`/etc/sixos/hosts/slave1.nix` becomes such an overlay. Here it is written
 as settings and a list of mixins, which
 [`lib/make-host.nix`](../lib/make-host.nix) turns into the overlay:
 

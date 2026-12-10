@@ -30,8 +30,20 @@ let
 
   desktop-pkgs = import nixpkgs-desktop-path {
     localSystem = "x86_64-linux";
-    config = { };
+    # Programs that aren't free software are refused unless listed here.
+    config.allowUnfreePredicate = p: builtins.elem (p.pname or (builtins.parseDrvName p.name).name) [
+      "claude-code"   # mixins/dev.nix
+      "discord"       # mixins/apps.nix
+    ];
     overlays = [ ];
+  };
+
+  # libfprint with the validity/VCSFW driver, for the ThinkPad X280's
+  # fingerprint reader (06cb:009a) and its relatives; mixins/fingerprint.nix
+  thinkpadx280-fprintd = builtins.fetchTarball {
+    name = "thinkpadx280-fprintd";
+    url = "${pins.thinkpadx280-fprintd.url}/archive/${pins.thinkpadx280-fprintd.rev}.tar.gz";
+    inherit (pins.thinkpadx280-fprintd) sha256;
   };
 
   # Upstream sixos plus the patches in ../patches/sixos, applied in file-name
@@ -64,5 +76,6 @@ let
   };
 in
 {
-  inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file;
+  inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file
+    thinkpadx280-fprintd;
 }

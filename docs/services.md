@@ -131,8 +131,8 @@ programs themselves go in `packages`:
 ```nix
   settings = {
     ...
-    packages = pkgs: with pkgs; [ mako waybar ];
-    session-commands = [ "mako" "waybar" ];
+    packages = pkgs: with pkgs; [ waybar ];
+    session-commands = [ "waybar" ];
   };
 ```
 

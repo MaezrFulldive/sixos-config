@@ -1,3 +1,7 @@
 result
 result-*
 __pycache__/
+
+# editor swap and backup files
+*.swp
+*~

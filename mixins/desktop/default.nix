@@ -1,14 +1,18 @@
 # The desktop: the ly login screen on tty1, which starts the mango Wayland
 # compositor, with what mango's defaults expect: foot, rofi, sound
-# (PipeWire), screenshots, clipboard history, portals, a keyring
-# (./session.nix).  Without it a machine boots to a text login on tty1.
+# (PipeWire), notifications (mako), screenshots, clipboard history, portals,
+# a keyring (./session.nix).  Without it a machine boots to a text login on
+# tty1.
+#
+# Fonts: DejaVu, Noto (with emoji) and Iosevka, which is the `monospace`
+# font (foot's, and every other terminal's and editor's that asks for it).
 #
 # Add a browser with the firefox and/or qutebrowser mixins.  Firefox is the
 # default browser when the host has it, else qutebrowser.
 #
 # Settings (hosts/<name>.nix):
 #   session-commands   programs started when you log in through ly, and
-#                      stopped when mango exits, e.g. [ "mako" "waybar" ]
+#                      stopped when mango exits, e.g. [ "waybar" ]
 #                      (docs/services.md; sound is always started)
 #   ly-settings        extra settings for /etc/ly/config.ini, see
 #                      https://codeberg.org/fairyglade/ly (res/config.ini)
@@ -34,8 +38,19 @@ in
     "etc/mango/config.conf".__assign = session.mango-config;
     "etc/mango/sixos.conf".__assign = session.sixos-conf;
     "etc/fonts/fonts.conf".__assign = desktop-pkgs.makeFontsConf {
-      fontDirectories = with desktop-pkgs; [ dejavu_fonts noto-fonts noto-fonts-color-emoji ];
+      fontDirectories = with desktop-pkgs; [ dejavu_fonts noto-fonts noto-fonts-color-emoji iosevka ];
     };
+    # fonts.conf above reads /etc/fonts/conf.d
+    "etc/fonts/conf.d/60-sixos-monospace.conf".__assign = pkgs.writeText "60-sixos-monospace.conf" ''
+      <?xml version="1.0"?>
+      <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+      <fontconfig>
+        <alias>
+          <family>monospace</family>
+          <prefer><family>Iosevka</family></prefer>
+        </alias>
+      </fontconfig>
+    '';
   };
 
   # Seat management, so mango can use the GPU and input devices without

@@ -104,6 +104,19 @@ in
       [safe]
       	directory = /etc/sixos
     '';
+    # Where users, groups and host names come from.  glibc copes without
+    # this file, but then leaves errno set after reading /etc/group, which
+    # s6-setuidgid (services that run as a user, e.g. syncthing) takes for
+    # an error: "unable to get supplementary groups ...: No such file".
+    "etc/nsswitch.conf" = pkgs.writeText "nsswitch.conf" ''
+      passwd:    files
+      group:     files
+      shadow:    files
+      hosts:     files dns
+      networks:  files
+      protocols: files
+      services:  files
+    '';
     "etc/ssl/certs/ca-certificates.crt" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     "etc/ssl/certs/ca-bundle.crt" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     # where nixpkgs' git/curl look when SSL_CERT_FILE isn't set (e.g. with doas)
@@ -177,14 +190,14 @@ in
 
   # /etc/ssl -> /run/current-system/etc/ssl, for programs that look for
   # certificates there rather than in $SSL_CERT_FILE (e.g. anything run with
-  # doas, which clears the environment), /etc/nix (nix.conf) and
-  # /etc/gitconfig (above).
+  # doas, which clears the environment), /etc/nix (nix.conf),
+  # /etc/gitconfig and /etc/nsswitch.conf (above).
   # Systems installed before these existed get the links when this starts
   # (at boot, or when `deploy` switches to a system that has it).
   targets.etc-ssl.__assign = host.six.mkOneshot {
     up = pkgs.writeScript "etc-ssl-up" ''
       #!${pkgs.runtimeShell}
-      for d in ssl nix gitconfig; do
+      for d in ssl nix gitconfig nsswitch.conf; do
         if [ ! -e /etc/$d ] && [ ! -L /etc/$d ]; then
           ${pkgs.busybox}/bin/ln -s /run/current-system/etc/$d /etc/$d || true
         fi

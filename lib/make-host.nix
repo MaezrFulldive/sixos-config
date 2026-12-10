@@ -15,7 +15,7 @@
 # A mixin is a function, called with one attrset, like a NixOS module:
 #
 #   lib, infuse, sources ...   the arguments sixos gives every site file
-#   name                       the host's name ("laptop")
+#   name                       the host's name ("slave1")
 #   settings                   the host's settings, with the defaults below
 #   host                       the finished host (sixos's host-final):
 #                              host.pkgs, host.services, host.targets ...

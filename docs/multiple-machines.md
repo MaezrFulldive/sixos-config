@@ -4,8 +4,8 @@ This repository describes all your machines. Each machine is one file in
 `hosts/`, and the file name is its host name:
 
 ```
-/etc/sixos/hosts/laptop.nix     ->  nix-build /etc/sixos -A hosts.laptop.configuration
-/etc/sixos/hosts/desktop.nix    ->  nix-build /etc/sixos -A hosts.desktop.configuration
+/etc/sixos/hosts/slave1.nix     ->  nix-build /etc/sixos -A hosts.slave1.configuration
+/etc/sixos/hosts/falcon.nix     ->  nix-build /etc/sixos -A hosts.falcon.configuration
 ```
 
 Every machine has the same `/etc/sixos`, a clone of this repository, and
@@ -17,7 +17,8 @@ Settings are shared at three levels, from most to least common:
 
 | shared by | where | NixOS equivalent |
 | --- | --- | --- |
-| some machines | a mixin in `mixins/`, listed in those hosts ([mixins.md](mixins.md)) | `imports = [ ./gaming.nix ]` |
+| a kind of machine | a profile in `profiles/`: `common` (every machine), `server`, `laptop` ([mixins.md](mixins.md#profiles)) | a shared module everyone imports |
+| some machines | a mixin in `mixins/`, listed in those hosts or profiles ([mixins.md](mixins.md)) | `imports = [ ./gaming.nix ]` |
 | one machine | an inline mixin at the end of its list | its `configuration.nix` |
 | every machine, unconditionally | `site/overlay.nix` | |
 
@@ -32,7 +33,7 @@ Or write it yourself, before installing:
 
 ```nix
 # hosts/desktop.nix
-{ mixins, ... }:
+{ mixins, profiles, ... }:
 
 {
   settings = {
@@ -41,11 +42,12 @@ Or write it yourself, before installing:
     packages = pkgs: with pkgs; [ thunderbird ];
   };
 
-  mixins = with mixins; [ base boot-uefi network rescue-tools desktop firefox ];
+  mixins = profiles.laptop ++ [ mixins.dev ];
 }
 ```
 
-A server is the same without `desktop` (and with `sshd`, probably).
+A server: `mixins = profiles.server;` (the generic default plus sshd, no
+desktop).
 
 ## Every machine: `site/overlay.nix`
 

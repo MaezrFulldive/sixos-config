@@ -8,13 +8,14 @@ the same on every machine:
 
 | | what's in it |
 | --- | --- |
-| `hosts/laptop.nix` | **this machine**: its settings (user name, disk driver, extra programs, session programs) and the mixins it is made of. The file name is the host name. |
-| `mixins/` | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `firefox`, `qutebrowser`, `sshd` ([mixins.md](mixins.md)) |
+| `hosts/slave1.nix` (say) | **this machine**: its settings (user name, disk driver, extra programs, session programs) and the mixins it is made of. The file name is the host name. |
+| `mixins/` | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `art`, `fingerprint`, `sshd` ([mixins.md](mixins.md)) |
+| `profiles/` | lists of mixins machines share: `common`, `server`, `laptop` ([mixins.md](mixins.md#profiles)) |
 | `modules/` | services of our own: NetworkManager, the D-Bus system bus, earlyoom ... ([services.md](services.md)) |
 | `site/` | what sixos reads besides the hosts; `site/overlay.nix` changes every machine at once ([multiple-machines.md](multiple-machines.md)) |
 | `pins.json` | which sixos and nixpkgs are used; moved weekly, after the VM test passes |
 | `patches/sixos/` | the changes this setup makes to sixos |
-| `default.nix`, `lib/` | puts it together, so `nix-build /etc/sixos -A hosts.laptop.configuration` builds the system |
+| `default.nix`, `lib/` | puts it together, so `nix-build /etc/sixos -A hosts.slave1.configuration` builds the system |
 
 It belongs to root: everyone can read it, changing it takes `doas`
 (`doas vim ...`, `doas git ...`). `git log`, `git diff` and `git status`
@@ -26,7 +27,7 @@ There is no channel and no `nixos-rebuild`. The system is whatever
 ## Change something, then switch to it
 
 ```sh
-doas vim /etc/sixos/hosts/laptop.nix
+doas vim /etc/sixos/hosts/slave1.nix
 sixos-rebuild switch
 ```
 
@@ -40,7 +41,7 @@ for the last step:
 | `boot` | boot it from the next boot on; the running system is untouched | `doas ./result/bin/nextboot` |
 | `test` | switch the running system only; a reboot goes back | `doas ./result/bin/activate` |
 | `dry-activate` | show which services would start, stop or restart | `doas ./result/bin/dry-activate` |
-| `build` | only build it (prints its store path) | `nix-build /etc/sixos -A hosts.laptop.configuration` |
+| `build` | only build it (prints its store path) | `nix-build /etc/sixos -A hosts.slave1.configuration` |
 
 Two options work with all of them. `--update` first pulls the newest
 commits ([Updating](#updating)). `--config DIR` builds from another clone
@@ -61,7 +62,7 @@ get them:
 ```sh
 cd /etc/sixos
 git diff
-doas git commit -am "laptop: add helix"
+doas git commit -am "slave1: add thunderbird"
 doas git push            # needs your GitHub credentials as root; or see below
 ```
 
@@ -70,9 +71,9 @@ If you'd rather not push as root, work in a clone of your own and let
 
 ```sh
 git clone https://github.com/MaezrFulldive/sixos-config ~/sixos-config
-cd ~/sixos-config && vim hosts/laptop.nix
+cd ~/sixos-config && vim hosts/slave1.nix
 sixos-rebuild build --config ~/sixos-config     # try it
-git commit -am "laptop: add helix" && git push
+git commit -am "slave1: add thunderbird" && git push
 sixos-rebuild switch --update                   # /etc/sixos pulls it, then switches
 ```
 
