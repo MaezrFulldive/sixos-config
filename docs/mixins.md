@@ -35,7 +35,7 @@ Each is a file (or a directory with a `default.nix`) in
 
 | mixin | what it is | settings it reads |
 | --- | --- | --- |
-| [`base`](../mixins/base/default.nix) | the package sets, `sw` (the system's programs), `/etc`, your user and root, doas, the clock (chrony), zram swap, the nix-daemon, `sixos-rebuild`. **First in every list.** | `username`, `uid`, `packages` |
+| [`base`](../mixins/base/default.nix) | the package sets, `sw` (the system's programs), `/etc`, your user and root, doas, the clock (chrony), zram swap, the nix-daemon, `sixos-rebuild`. **First in every list.** | `username`, `uid`, `packages`, `locale` |
 | [`boot-uefi`](../mixins/boot-uefi.nix) | GRUB (UEFI) on the `ESP` partition, the root on the `sixos` partition, the kernel and firmware: the disk layout the installer makes | `root-disk-modules`, `console` |
 | [`network`](../mixins/network.nix) | NetworkManager (`nmtui`), wpa_supplicant, the D-Bus system bus | `networkmanager-settings` |
 | [`rescue-tools`](../mixins/rescue-tools.nix) | git, curl, ssh, rsync, w3m, tmux, disk tools ... enough to repair the machine from its own console | |
@@ -43,6 +43,7 @@ Each is a file (or a directory with a `default.nix`) in
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
 | [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
+| [`dotfiles`](../mixins/dotfiles.nix) | your configs from [`dotfiles/`](../dotfiles) (helix, foot, mango, mako), linked into `~/.config` for you and (helix) root; your ly look | `dotfiles`, `ly-settings` |
 | [`syncthing`](../mixins/syncthing.nix) | Syncthing, running as you from boot; set it up at <http://127.0.0.1:8384> | `username` |
 | [`dev`](../mixins/dev.nix) | Helix with rust-analyzer, clangd and taplo; Rust (cargo, clippy, rustfmt), gcc, make, cmake, bear, gdb, lldb; Claude Code | |
 | [`art`](../mixins/art/default.nix) | Krita, GIMP, Blender, Septabee ([`septabee.nix`](../mixins/art/septabee.nix): the archive must be added to the Nix store by hand) | `septabee-archive` |
@@ -130,7 +131,7 @@ A profile is a list of mixins that several machines share, in
 | --- | --- | --- |
 | [`common`](../profiles/common.nix) | `base boot-uefi network rescue-tools` | every machine: the generic default |
 | [`server`](../profiles/server.nix) | `common` + `sshd` | machines without a screen |
-| [`laptop`](../profiles/laptop.nix) | `common` + `desktop firefox qutebrowser apps syncthing` | every laptop |
+| [`laptop`](../profiles/laptop.nix) | `common` + `desktop firefox qutebrowser apps syncthing dotfiles` | every laptop |
 
 What only one machine has goes after the profile, in its host file:
 `slave1` adds `dev` and `fingerprint`, `falcon` adds `art`.
