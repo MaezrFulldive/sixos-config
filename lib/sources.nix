@@ -54,7 +54,15 @@ let
         (builtins.filter (name: builtins.match ".*\\.patch" name != null)
           (builtins.attrNames (builtins.readDir patch-dir))));
   };
+
+  # yants (type checks), which sixos fetches from code.tvl.fyi.  That site
+  # refuses downloads (HTTP 403) since December 2026, so take the same file,
+  # with the same hash, from its GitHub mirror.
+  yants-file = builtins.fetchurl {
+    url = "https://raw.githubusercontent.com/tvl-fyi/depot/16db5e2cc8fc28d4be9fe2725fcba171ed6fa2d3/nix/yants/default.nix";
+    sha256 = "026j3a02gnynv2r95sm9cx0avwhpgcamryyw9rijkmc278lxix8j";
+  };
 in
 {
-  inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs;
+  inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file;
 }

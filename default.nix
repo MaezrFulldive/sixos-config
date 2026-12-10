@@ -24,6 +24,7 @@ let
 
   site = import sources.sixos-path {
     inherit (sources) nixpkgs-path;
+    yants = import sources.yants-file;
 
     # sixos reads every file in site/ (hosts.nix reads hosts/)
     site-dir = ./site;
