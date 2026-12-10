@@ -1,0 +1,64 @@
+# MAEZR'S HELIX DOTS
+# REMEBERS
+# - to exit multicursor use ,
+
+theme = "noctalia"
+
+[editor]
+# atomic-save = true
+
+line-number = "relative"
+mouse = false
+
+[editor.auto-save]
+focus-lost = true
+after-delay.enable = true
+after-delay.timeout = 0
+
+[editor.statusline]
+mode.normal = "N (˶˘ ³˘)♡"
+mode.insert = "I (˵>ᗜ <˵)"
+mode.select = "S ◝(ᵔᗜ ᵔ)◜"
+center = ["separator"]
+separator = "✝"
+
+
+[editor.cursor-shape]
+insert = "bar"
+
+[keys.normal]
+#Git Integration
+C-g = [":new", ":insert-output lazygit", ":buffer-close!", ":redraw"]
+
+# run with java
+C-j = [":w", ":sh java %{buffer_name}"]
+
+# show/hide numbers
+# C-n = 
+
+# run it with love
+C-l = [":sh love ./"]
+
+# run it with python
+# C-p = [":w", ":sh python %{buffer_name}"]
+# C-p = [":w", ":sh foot -e bash -c \"python '%{buffer_name}'; echo; read -p 'Press Return... '\" 2>/dev/null"]
+
+C-p = [
+  ":w",
+  ":sh tmux split-window -v \"python '%{buffer_name}'; echo; read -p 'Press Return...'\""
+]
+
+# word jump config
+"ret" = "goto_word"
+
+# To quickly go up and down
+# C-j = "page_down"
+# C-k = ["page_up", "goto_window_top"]
+
+# kaomoji
+C-m = [":sh ~/Bin/moji"]
+
+[keys.select]
+# word jump config with custom letters for efficient moves
+"ret" = "extend_to_word"
+# jump-label-alphabet = "jfkdls;aurieowpqnvmcxz"

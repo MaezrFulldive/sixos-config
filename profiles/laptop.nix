@@ -9,4 +9,5 @@ profiles.common ++ (with mixins; [
   qutebrowser    # with mpv + yt-dlp, GStreamer, spell checking and pdf.js
   apps           # KeePassXC, Discord
   syncthing      # file sync, as you; http://127.0.0.1:8384
+  dotfiles       # your helix, foot, mango and mako files (dotfiles/), your ly look
 ])

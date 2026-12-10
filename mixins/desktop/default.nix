@@ -26,6 +26,7 @@ let
     inherit lib desktop-pkgs;
     inherit (settings) session-commands;
     ca-file = "/run/current-system/etc/ssl/certs/ca-certificates.crt";
+    locale-env = import ../base/locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8");
     firefox = has-mixin "firefox";
     qutebrowser = has-mixin "qutebrowser";
   };
@@ -38,7 +39,10 @@ in
     "etc/mango/config.conf".__assign = session.mango-config;
     "etc/mango/sixos.conf".__assign = session.sixos-conf;
     "etc/fonts/fonts.conf".__assign = desktop-pkgs.makeFontsConf {
-      fontDirectories = with desktop-pkgs; [ dejavu_fonts noto-fonts noto-fonts-color-emoji iosevka ];
+      fontDirectories = with desktop-pkgs; [
+        dejavu_fonts noto-fonts noto-fonts-color-emoji iosevka
+        nerd-fonts.symbols-only   # icons (yazi, prompts) next to any font
+      ];
     };
     # fonts.conf above reads /etc/fonts/conf.d
     "etc/fonts/conf.d/60-sixos-monospace.conf".__assign = pkgs.writeText "60-sixos-monospace.conf" ''

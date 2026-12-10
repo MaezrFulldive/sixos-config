@@ -6,6 +6,7 @@
 #   username      your user name (required)
 #   uid           your user id (default 1000)
 #   packages      more programs, from desktop-pkgs: `pkgs: with pkgs; [ thunderbird ]`
+#   locale        LANG, "en_US.UTF-8" by default (./locale.nix)
 #
 # Other mixins add their programs with
 #   sw.__input.paths.__append = [ ... ];
@@ -29,6 +30,8 @@ let
   sixos-rebuild = import ./sixos-rebuild.nix { inherit desktop-pkgs; };
 
   pam-unix = import ./pam-unix.nix;
+
+  locale-env = import ./locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8");
 in
 [{
 
@@ -91,6 +94,7 @@ in
       export SSL_CERT_FILE=${ca-file}
       export NIX_SSL_CERT_FILE=${ca-file}
       export EDITOR=vim PAGER=less
+      export LANG=${locale-env.LANG} LOCALE_ARCHIVE_2_27=${locale-env.LOCALE_ARCHIVE_2_27}
     '';
     # for Nix run as root (deploy, nextboot): sixos's build group is
     # _nixbld, not Nix's default `nixbld`

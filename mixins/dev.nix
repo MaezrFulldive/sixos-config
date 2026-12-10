@@ -11,6 +11,8 @@
 #                         makes compile_commands.json for clangd (`bear -- make`)
 #   gdb, lldb-dap         debuggers (Helix's :debug-start uses lldb-dap)
 #   claude                Claude Code
+#   lazygit, python3, ruff, stylua, love   what dotfiles/helix's keys and
+#                         formatters run
 #
 # Libraries for C or for Rust crates that link to C (openssl ...) aren't
 # installed system-wide, as usual with Nix: use `nix-shell -p openssl
@@ -45,5 +47,7 @@ in
     # debuggers
     p.gdb p.lldb
     p.claude-code
+    # for dotfiles/helix: C-g lazygit, C-p python, C-l love; formatters
+    p.lazygit p.python3 p.ruff p.stylua p.love
   ];
 }

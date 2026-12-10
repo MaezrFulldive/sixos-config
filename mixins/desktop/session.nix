@@ -15,6 +15,7 @@
 { lib
 , desktop-pkgs
 , ca-file            # the https certificates
+, locale-env         # LANG and the locale data (../base/locale.nix)
 , session-commands   # the host's extra session programs
 , firefox            # the host uses the firefox mixin (the default browser then)
 , qutebrowser        # the host uses the qutebrowser mixin
@@ -46,7 +47,7 @@ let
     EDITOR = "vim";
     TERMINAL = "foot";                      # for launchers starting terminal programs
     NIXOS_OZONE_WL = "1";                   # nixpkgs' Electron programs (Discord ...) run on Wayland, not X11
-  } // lib.optionalAttrs (browser != null) {
+  } // locale-env // lib.optionalAttrs (browser != null) {
     BROWSER = browser.command;
   };
 

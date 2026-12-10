@@ -26,8 +26,9 @@
     # needs no entry: the first notification starts it.)
     # session-commands = [ "waybar" ];
 
-    # Extra ly settings, see https://codeberg.org/fairyglade/ly (res/config.ini):
-    ly-settings = { animation = "matrix"; bigclock = "en"; };
+    # Extra ly settings, over the dotfiles mixin's look, see
+    # https://codeberg.org/fairyglade/ly (res/config.ini):
+    # ly-settings = { animation = "matrix"; bigclock = "en"; };
   };
 
   # What the machine is made of, in this order (docs/mixins.md)
