@@ -1,0 +1,140 @@
+# Hosts and mixins
+
+A machine is a file in [`hosts/`](../hosts), named after it. It has two
+parts: **settings** (your user name, the disk driver, extra programs) and the
+**mixins** it is made of, in order:
+
+```nix
+# hosts/laptop.nix
+{ mixins, ... }:
+
+{
+  settings = {
+    username = "me";
+    root-disk-modules = [ "nvme" ];
+    packages = pkgs: with pkgs; [ helix thunderbird ];
+  };
+
+  mixins = with mixins; [
+    base
+    boot-uefi
+    network
+    rescue-tools
+    desktop
+    firefox
+  ];
+}
+```
+
+`nix-build /etc/sixos -A hosts.laptop.configuration` builds it, and
+`sixos-rebuild switch` builds the host named like the machine it runs on.
+
+## The mixins
+
+Each is a file (or a directory with a `default.nix`) in
+[`mixins/`](../mixins). The settings a mixin reads are listed at its top.
+
+| mixin | what it is | settings it reads |
+| --- | --- | --- |
+| [`base`](../mixins/base/default.nix) | the package sets, `sw` (the system's programs), `/etc`, your user and root, doas, the clock (chrony), zram swap, the nix-daemon, `sixos-rebuild`. **First in every list.** | `username`, `uid`, `packages` |
+| [`boot-uefi`](../mixins/boot-uefi.nix) | GRUB (UEFI) on the `ESP` partition, the root on the `sixos` partition, the kernel and firmware: the disk layout the installer makes | `root-disk-modules`, `console` |
+| [`network`](../mixins/network.nix) | NetworkManager (`nmtui`), wpa_supplicant, the D-Bus system bus | `networkmanager-settings` |
+| [`rescue-tools`](../mixins/rescue-tools.nix) | git, curl, ssh, rsync, w3m, tmux, disk tools ... enough to repair the machine from its own console | |
+| [`desktop`](../mixins/desktop/default.nix) | ly on tty1 starting mango, with foot, rofi, sound, screenshots, clipboard history, portals, the keyring ([`session.nix`](../mixins/desktop/session.nix)) | `session-commands`, `ly-settings` |
+| [`firefox`](../mixins/firefox.nix) | Firefox, the default browser (plays DRM-protected streams) | |
+| [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
+| [`sshd`](../mixins/sshd.nix) | sshd, key logins only, for pushing updates from another machine | |
+
+The defaults of the settings several mixins share (`uid = 1000`,
+`packages`, `session-commands`) are in [`lib/make-host.nix`](../lib/make-host.nix).
+
+## Order
+
+Mixins are applied in the order of the list, and a later one can change
+anything an earlier one set: there are no priorities like NixOS's
+`mkForce`, the last one wins. `base` comes first (it sets up the package
+sets everything else uses); machine-specific things go last.
+
+A mixin can ask whether the host has another one: `desktop` makes Firefox
+the default browser when the host has the `firefox` mixin, and `boot-uefi`
+moves the rescue console to tty2 when it has `desktop`.
+
+## Writing a mixin
+
+A mixin is a function that takes one attrset, like a NixOS module, and
+returns [infusions](sixos-for-nixos-users.md#infusions-instead-of-modules)
+(an attrset, or a list of them) that change the host:
+
+```nix
+# mixins/gaming.nix
+{ host, settings, desktop-pkgs, ... }:
+
+{
+  # programs: append them to `sw`, the system's package list
+  sw.__input.paths.__append = with desktop-pkgs; [ mangohud gamemode ];
+
+  # a service (sixos's own, or one of ours in modules/)
+  targets.earlyoom.__assign = host.services.earlyoom { min-free-percent = 10; };
+
+  # a kernel parameter
+  boot.kernel.params.__append = [ "mitigations=off" ];
+}
+```
+
+and list it, as `gaming`, in the hosts that want it. The arguments:
+
+| argument | what it is |
+| --- | --- |
+| `settings` | the host's settings, with the shared defaults |
+| `host` | the finished host (sixos's `host-final`): `host.services.<name>`, `host.targets.<name>`, `host.six.mkOneshot`, `host.users` ... |
+| `pkgs` | the base system's nixpkgs (`host.pkgs`), as pinned by sixos: s6, busybox, doas, nix. Also for `writeScript` and the like. |
+| `desktop-pkgs` | a current NixOS release (`pins.json`): the kernel and nearly every program, prebuilt |
+| `has-mixin` | `has-mixin "desktop"`: whether the host lists that mixin |
+| `name` | the host's name |
+| `lib`, `infuse`, `sources` | nixpkgs' lib, [infuse](https://codeberg.org/amjoseph/infuse.nix), and every pinned source ([`lib/sources.nix`](../lib/sources.nix)) |
+
+A setting of your own is just a name you read: `settings.gpu or "amd"`.
+List the settings a mixin reads in a comment at its top.
+
+## One machine only: inline mixins
+
+Something for one machine needs no file: put the function (or a plain
+infusion) right into its list.
+
+```nix
+  mixins = with mixins; [
+    base
+    ...
+    desktop
+    # this machine only
+    ({ host, ... }: {
+      targets.earlyoom.__assign = host.services.earlyoom { };
+    })
+    { boot.kernel.params.__append = [ "mem_sleep_default=deep" ]; }
+  ];
+```
+
+Every function in the list is called as a mixin; every attrset that isn't
+one of the named mixins is applied as an infusion as it is.
+
+## Sharing a list
+
+Lists inside the list are flattened, so a set of mixins can be named once:
+
+```nix
+{ mixins, ... }:
+let
+  common = with mixins; [ base boot-uefi network rescue-tools ];
+in
+{
+  settings = { ... };
+  mixins = common ++ (with mixins; [ desktop firefox ]);
+}
+```
+
+## A machine written from scratch
+
+If a host file evaluates to a function instead of `{ settings, mixins }`,
+it is used as it is: a sixos host overlay `host-final: host-prev: ...`, with
+none of the mixins. That's for a machine that shares nothing with these
+(a router, a board that doesn't boot with GRUB).

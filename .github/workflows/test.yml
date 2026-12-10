@@ -1,0 +1,55 @@
+name: Test
+
+# Every host in hosts/ must build, and sixos-laptop's VM test installs a test
+# machine made of these mixins with its installer, boots it in QEMU and
+# checks it (sixos-laptop's tests/default.nix).  Runs on every push and pull
+# request, so any change to a host, a mixin, a service or the pins is tested.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vm-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: sixos-config
+      - uses: actions/checkout@v5
+        with:
+          repository: MaezrFulldive/sixos-laptop
+          path: sixos-laptop
+      - uses: ./sixos-config/.github/actions/setup-nix
+
+      - name: Build every host and run the VM test
+        run: nix-build sixos-laptop/tests -A all --arg config ./sixos-config -o result-tests
+
+      - name: Save the serial log and screenshots
+        if: always()
+        run: |
+          mkdir -p test-output
+          cp -L result-tests/boot/* test-output/ 2>/dev/null || true
+          ls -l test-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vm-test-output
+          path: test-output/
+          if-no-files-found: ignore
+
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the links in the docs
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --no-progress --exclude-loopback --exclude '^https://search\.nixos\.org' --exclude '^https://github\.com/MaezrFulldive/' README.md docs/*.md
+          fail: true

@@ -1,0 +1,92 @@
+# `sixos-rebuild switch` and friends: build this machine's configuration
+# (hosts/<host>.nix in /etc/sixos, a clone of sixos-config) and switch to it
+# (docs/configuring.md).
+{ desktop-pkgs, ... }:
+
+let
+  git = "${desktop-pkgs.git}/bin/git";
+in
+desktop-pkgs.writeShellScriptBin "sixos-rebuild" ''
+  set -eu
+  usage() {
+    cat <<'EOF'
+  Usage: sixos-rebuild ACTION [--host NAME] [--update] [--config DIR]
+
+  Builds this machine's configuration, hosts/HOST.nix in /etc/sixos (a git
+  clone of sixos-config), then:
+
+    switch        switch to it now, and boot it from now on
+    boot          boot it from the next boot on
+    test          switch to it now, until the next reboot
+    build         only build it (prints its store path)
+    dry-activate  show which services would start, stop or restart
+
+  Options:
+    --host NAME   build hosts/NAME.nix (default: the machine's host name)
+    --update      first pull the newest commits of /etc/sixos's branch
+                  (git pull --ff-only): the latest tested sixos and nixpkgs,
+                  and your changes from other machines
+    --config DIR  build from DIR instead of /etc/sixos (or $SIXOS_CONFIG),
+                  e.g. your own clone of sixos-config, to try a change
+
+  Run it as your user: it builds as you and asks doas for the steps that
+  need root.  If ly changed, `switch` restarts it, which ends your mango
+  session: use `boot` and reboot instead.
+  EOF
+  }
+  die() { echo "sixos-rebuild: $*" >&2; exit 1; }
+
+  action=''${1:-}
+  [ $# -gt 0 ] && shift
+  host=$(cat /proc/sys/kernel/hostname)
+  update=""
+  config=''${SIXOS_CONFIG:-/etc/sixos}
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --host) host=$2; shift 2 ;;
+      --update) update=1; shift ;;
+      --config|--source) config=$2; shift 2 ;;
+      *) usage >&2; exit 1 ;;
+    esac
+  done
+  case "$action" in
+    switch) step=deploy ;;
+    boot) step=nextboot ;;
+    test) step=activate ;;
+    dry-activate) step=dry-activate ;;
+    build) step= ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) usage >&2; exit 1 ;;
+  esac
+  [ "$(id -u)" != 0 ] || die "run it as your user, not with doas (it uses doas itself)"
+  [ -d "$config" ] || die "$config does not exist"
+  config=$(realpath "$config")
+  [ -f "$config/hosts/$host.nix" ] \
+    || die "there is no $config/hosts/$host.nix (use --host, or add the file)"
+
+  if [ -n "$update" ]; then
+    [ -d "$config/.git" ] || die "--update: $config is not a git clone"
+    # /etc/sixos belongs to root: pull as root there, as you in your own clone
+    if [ -w "$config" ]; then as_owner=(); else as_owner=(doas); fi
+    old=$(${git} -C "$config" rev-parse HEAD)
+    echo "pulling the newest commits into $config"
+    "''${as_owner[@]}" ${git} -C "$config" pull --ff-only \
+      || die "git pull failed (above); $config is unchanged.  If you made commits here, merge them yourself: cd $config && git pull"
+    new=$(${git} -C "$config" rev-parse HEAD)
+    if [ "$old" = "$new" ]; then
+      echo "already up to date ($(${git} -C "$config" log -1 --format='%h %s'))"
+    else
+      ${git} -C "$config" --no-pager log --oneline "$old..$new"
+      echo "(to go back: ''${as_owner[*]:+''${as_owner[*]} }git -C $config reset --hard $old)"
+    fi
+  fi
+
+  echo "building hosts.$host.configuration from $config"
+  # no ./result link: /etc/sixos belongs to root.  The boot and system
+  # profiles keep the result from being garbage collected.
+  system=$(nix-build "$config" -A "hosts.$host.configuration" --no-out-link)
+  echo "$system"
+  if [ -n "$step" ]; then
+    exec doas "$system/bin/$step"
+  fi
+''

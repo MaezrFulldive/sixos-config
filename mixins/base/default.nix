@@ -1,0 +1,202 @@
+# What every machine needs, first in every host's list: the package sets,
+# the system's programs (`sw`), /etc, users and doas, and the base services
+# (the clock, zram swap, the nix-daemon).
+#
+# Settings (hosts/<name>.nix):
+#   username      your user name (required)
+#   uid           your user id (default 1000)
+#   packages      more programs, from desktop-pkgs: `pkgs: with pkgs; [ thunderbird ]`
+#
+# Other mixins add their programs with
+#   sw.__input.paths.__append = [ ... ];
+{ lib, infuse, sources, name, settings, host, pkgs, desktop-pkgs, ... }:
+
+let
+  username = settings.username
+    or (throw "hosts/${name}.nix: settings.username is missing (your user name)");
+  inherit (settings) uid;
+
+  # TLS certificates (Mozilla's list, as on NixOS).  Without them git, curl
+  # and nix can't use https.  They are in /run/current-system/etc/ssl, and
+  # /etc/ssl links there (the etc-ssl target below), so updates replace them.
+  ca-file = "/run/current-system/etc/ssl/certs/ca-certificates.crt";
+
+  # Basic tools that come before busybox in $PATH, so they win over its
+  # smaller versions of the same commands
+  tools-before-busybox = with desktop-pkgs; [ vim less iproute2 wget procps ];
+
+  # `sixos-rebuild switch` and friends (docs/configuring.md)
+  sixos-rebuild = import ./sixos-rebuild.nix { inherit desktop-pkgs; };
+
+  pam-unix = import ./pam-unix.nix;
+in
+[{
+
+  ##########################################################################
+  # Platform and package set
+  ##########################################################################
+
+  canonical.__assign = "x86_64-unknown-linux-gnu";
+
+  pkgs.__assign = import sources.nixpkgs-path {
+    localSystem = "x86_64-linux";
+    overlays = import (sources.sixos-path + "/pkgs/overlays.nix") { inherit lib infuse; } ++ [
+      # sixos patches busybox (for its modprobe), and nix embeds a static
+      # busybox as its build sandbox's /bin/sh, so every nix would be
+      # recompiled.  The sandbox shell doesn't need the patch: with the
+      # unpatched one, nix comes prebuilt from cache.nixos.org.
+      (final: prev: {
+        busybox-sandbox-shell = (import sources.nixpkgs-path {
+          localSystem = "x86_64-linux";
+          config = { };
+          overlays = [ ];
+        }).busybox-sandbox-shell;
+      })
+    ];
+  };
+
+  # Everything in here ends up in $PATH (/run/current-system/sw/bin).  Other
+  # mixins append their programs.  Its share/ has the .desktop files, icons
+  # and D-Bus services, its lib/dri mesa's GPU drivers (/run/opengl-driver).
+  sw.__assign = pkgs.buildEnv {
+    name = "sixos-sw";
+    ignoreCollisions = true; # e.g. busybox and bash both provide bin/sh; first one wins
+    paths =
+      tools-before-busybox
+      # required by sixos itself
+      ++ (with pkgs; [ busybox s6 s6-rc doas nix bashInteractive ])
+      ++ [ sixos-rebuild ]
+      ++ [ desktop-pkgs.chrony ]    # chronyc tracking: is the clock right?
+      ++ settings.packages desktop-pkgs;
+  };
+
+  # Files under /run/current-system/etc/.  The installer links /etc/pam.d,
+  # /etc/mango, /etc/fonts, /etc/ssl, /etc/nix and /etc/gitconfig to them
+  # once; /etc/profile is linked automatically on first boot.
+  extra-configuration-links.__assign = {
+    "etc/pam.d/doas" = pkgs.writeText "pam-doas" (pam-unix pkgs.linux-pam);
+    # anything without its own file is denied
+    "etc/pam.d/other" = pkgs.writeText "pam-other" ''
+      auth     required ${pkgs.linux-pam}/lib/security/pam_deny.so
+      account  required ${pkgs.linux-pam}/lib/security/pam_deny.so
+      password required ${pkgs.linux-pam}/lib/security/pam_deny.so
+      session  required ${pkgs.linux-pam}/lib/security/pam_deny.so
+    '';
+    "etc/profile" = pkgs.writeText "profile" ''
+      # /run/six/bin first: that's where the setuid-root doas lives
+      export PATH=/run/six/bin:/run/current-system/sw/bin
+      # .desktop files (rofi -show drun), icons, D-Bus services, man pages ...
+      export XDG_DATA_DIRS=/run/current-system/sw/share
+      # https certificates, for git, curl, nix ...
+      export SSL_CERT_FILE=${ca-file}
+      export NIX_SSL_CERT_FILE=${ca-file}
+      export EDITOR=vim PAGER=less
+    '';
+    # for Nix run as root (deploy, nextboot): sixos's build group is
+    # _nixbld, not Nix's default `nixbld`
+    "etc/nix/nix.conf" = pkgs.writeText "nix.conf" ''
+      build-users-group = _nixbld
+      ssl-cert-file = ${ca-file}
+    '';
+    # /etc/sixos belongs to root; git may still read it as any user
+    # (`git log`, `git diff`, `git status`)
+    "etc/gitconfig" = pkgs.writeText "gitconfig" ''
+      [safe]
+      	directory = /etc/sixos
+    '';
+    "etc/ssl/certs/ca-certificates.crt" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+    "etc/ssl/certs/ca-bundle.crt" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+    # where nixpkgs' git/curl look when SSL_CERT_FILE isn't set (e.g. with doas)
+    "etc/ssl/cert.pem" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+  };
+
+  ##########################################################################
+  # Users and passwords
+  ##########################################################################
+
+  # "x" means: the real password hash is in /etc/shadow (written by the installer)
+  users.root.hashed-password.__assign = "x";
+  users.${username}.__assign = {
+    inherit uid;
+    hashed-password = "x";
+    home-directory = "/home/${username}";
+    shell = "${pkgs.bashInteractive}/bin/bash";
+    groups = [ "wheel" "_video" "_input" "_audio" ];
+  };
+
+  # doas: root needs no password; members of wheel must type theirs.
+  # (sixos's default is "permit nopass :wheel".)
+  doas-conf.__assign = [
+    "permit nopass root"
+    "permit :wheel"
+  ];
+
+  ##########################################################################
+  # Services (each target is started at boot)
+  ##########################################################################
+
+  # Keep the clock right, from pool.ntp.org.  With a wrong clock every https
+  # certificate looks expired or not yet valid, so browsers, git, curl and
+  # nix all fail.  chronyd keeps retrying until the network is up, steps the
+  # clock whenever it is off by more than a second (e.g. after a suspend),
+  # and keeps the hardware clock in sync.  `chronyc tracking` shows it.
+  # (/run/chrony is the run directory nixpkgs' chrony is built with; it must
+  # belong to _chrony, which the service's mkdir does.)
+  targets.chrony.__assign = host.services.chrony {
+    package = desktop-pkgs.chrony;
+    log-dir = "/run/chrony";
+    conf-text = ''
+      pool pool.ntp.org iburst
+      makestep 1 -1
+      rtcsync
+    '';
+  };
+
+  # compressed swap in RAM
+  targets.zram.__assign = host.services.zram { size-percent = 50; };
+
+  # pam_unix checks the password of a *non-root* caller (e.g. a user running
+  # doas, or a screen locker) with the setuid helper `unix_chkpwd`, which
+  # nixpkgs' PAM expects at the NixOS path /run/wrappers/bin.  Without it,
+  # doas rejects every password.
+  targets.pam-helpers.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "pam-helpers-up" ''
+      #!${pkgs.runtimeShell} -e
+      ${pkgs.busybox}/bin/mkdir -p /run/wrappers/bin
+      ${pkgs.busybox}/bin/cp ${pkgs.linux-pam}/bin/unix_chkpwd /run/wrappers/bin/.unix_chkpwd.tmp
+      ${pkgs.busybox}/bin/chown root:root /run/wrappers/bin/.unix_chkpwd.tmp
+      ${pkgs.busybox}/bin/chmod 4511 /run/wrappers/bin/.unix_chkpwd.tmp
+      ${pkgs.busybox}/bin/mv -f /run/wrappers/bin/.unix_chkpwd.tmp /run/wrappers/bin/unix_chkpwd
+    '';
+  };
+
+  # /etc/ssl -> /run/current-system/etc/ssl, for programs that look for
+  # certificates there rather than in $SSL_CERT_FILE (e.g. anything run with
+  # doas, which clears the environment), /etc/nix (nix.conf) and
+  # /etc/gitconfig (above).
+  # Systems installed before these existed get the links when this starts
+  # (at boot, or when `deploy` switches to a system that has it).
+  targets.etc-ssl.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "etc-ssl-up" ''
+      #!${pkgs.runtimeShell}
+      for d in ssl nix gitconfig; do
+        if [ ! -e /etc/$d ] && [ ! -L /etc/$d ]; then
+          ${pkgs.busybox}/bin/ln -s /run/current-system/etc/$d /etc/$d || true
+        fi
+      done
+      true
+    '';
+    passthru.after = [ host.targets.mounts."" ];
+  };
+
+  # The nix-daemon does the downloading for `nix-build` run as a user; it is
+  # started before /etc/ssl may exist, so tell it where the certificates are.
+  targets.nix-daemon.__assign = host.services.nix-daemon {
+    options.ssl-cert-file = ca-file;
+  };
+
+}
+
+# sixos runs sshd by default; here only the sshd mixin does
+{ targets = t: builtins.removeAttrs t [ "sshd" ]; }
+]

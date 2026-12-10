@@ -1,0 +1,322 @@
+# Configuring a machine
+
+## Where things are
+
+`/etc/sixos` is this machine's configuration, like NixOS's `/etc/nixos`. It
+is a git clone of this repository, [sixos-config](https://github.com/MaezrFulldive/sixos-config),
+the same on every machine:
+
+| | what's in it |
+| --- | --- |
+| `hosts/laptop.nix` | **this machine**: its settings (user name, disk driver, extra programs, session programs) and the mixins it is made of. The file name is the host name. |
+| `mixins/` | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `firefox`, `qutebrowser`, `sshd` ([mixins.md](mixins.md)) |
+| `modules/` | services of our own: NetworkManager, the D-Bus system bus, earlyoom ... ([services.md](services.md)) |
+| `site/` | what sixos reads besides the hosts; `site/overlay.nix` changes every machine at once ([multiple-machines.md](multiple-machines.md)) |
+| `pins.json` | which sixos and nixpkgs are used; moved weekly, after the VM test passes |
+| `patches/sixos/` | the changes this setup makes to sixos |
+| `default.nix`, `lib/` | puts it together, so `nix-build /etc/sixos -A hosts.laptop.configuration` builds the system |
+
+It belongs to root: everyone can read it, changing it takes `doas`
+(`doas vim ...`, `doas git ...`). `git log`, `git diff` and `git status`
+work as you.
+
+There is no channel and no `nixos-rebuild`. The system is whatever
+`nix-build` builds from `/etc/sixos` (`sixos-rebuild` does that for you).
+
+## Change something, then switch to it
+
+```sh
+doas vim /etc/sixos/hosts/laptop.nix
+sixos-rebuild switch
+```
+
+`sixos-rebuild` builds the configuration of this machine (the host whose
+name the machine has) from `/etc/sixos`, as your user, then asks `doas`
+for the last step:
+
+| | does | the same by hand |
+| --- | --- | --- |
+| `switch` | switch the running system (restarting only the services whose configuration changed), and boot it from now on | `doas ./result/bin/deploy` |
+| `boot` | boot it from the next boot on; the running system is untouched | `doas ./result/bin/nextboot` |
+| `test` | switch the running system only; a reboot goes back | `doas ./result/bin/activate` |
+| `dry-activate` | show which services would start, stop or restart | `doas ./result/bin/dry-activate` |
+| `build` | only build it (prints its store path) | `nix-build /etc/sixos -A hosts.laptop.configuration` |
+
+Two options work with all of them. `--update` first pulls the newest
+commits ([Updating](#updating)). `--config DIR` builds from another clone
+instead of `/etc/sixos`, say `~/sixos-config`, to try a change before
+committing it.
+
+If a change breaks booting, pick **"sixos (fallback)"** in GRUB: it is the
+system you booted before the last `switch`/`boot`.
+
+If `switch` would restart ly (most changes to ly or its settings do), your
+mango session ends. Use `boot` and reboot instead if you have work open.
+
+### Keeping your changes
+
+Commit them, and push them, so your other machines and the next reinstall
+get them:
+
+```sh
+cd /etc/sixos
+git diff
+doas git commit -am "laptop: add helix"
+doas git push            # needs your GitHub credentials as root; or see below
+```
+
+If you'd rather not push as root, work in a clone of your own and let
+`/etc/sixos` pull from GitHub:
+
+```sh
+git clone https://github.com/MaezrFulldive/sixos-config ~/sixos-config
+cd ~/sixos-config && vim hosts/laptop.nix
+sixos-rebuild build --config ~/sixos-config     # try it
+git commit -am "laptop: add helix" && git push
+sixos-rebuild switch --update                   # /etc/sixos pulls it, then switches
+```
+
+## Programs
+
+Add them to `packages` in the host's settings:
+
+```nix
+  settings = {
+    ...
+    packages = pkgs: with pkgs; [ helix thunderbird mpv ];
+  };
+```
+
+`pkgs` is a current NixOS release (`nixos-26.05`). Search names on
+<https://search.nixos.org/packages>. Programs end up in
+`/run/current-system/sw/bin`, on everyone's `PATH`, as soon as
+`sixos-rebuild switch` finishes, and in rofi if they have a `.desktop`
+file. **The command isn't always the package's name**: helix is `hx`,
+ripgrep is `rg`. To see what a package installed:
+`ls $(nix-build /etc/sixos -A sources.desktop-pkgs.helix --no-out-link)/bin`.
+Terminal programs (helix, htop) open in foot when started from rofi.
+
+Programs several machines want go in a mixin of their own
+([mixins.md](mixins.md#writing-a-mixin)).
+
+`nix-shell -p something` works too, for trying a program without installing
+it. It uses this same nixpkgs only if you pass it:
+`nix-shell -I nixpkgs=$(nix-instantiate --eval -E '(import /etc/sixos { }).sources.nixpkgs-desktop-path' | tr -d '"') -p mpv`.
+
+**Unfree programs** (Steam, Discord ...) are refused until you allow them.
+Take them from a copy of the same nixpkgs that allows them:
+
+```nix
+    packages = pkgs:
+      let unfree = import pkgs.path { localSystem = "x86_64-linux"; config.allowUnfree = true; };
+      in [ unfree.discord ];
+```
+
+There is no home-manager. Your dotfiles are ordinary files in your home
+directory.
+
+## The desktop
+
+The `desktop` mixin gives ly and mango, set up with the programs mango's
+defaults are made for ([`mixins/desktop/session.nix`](../mixins/desktop/session.nix)):
+
+| | | |
+| --- | --- | --- |
+| terminal | foot | `Alt+Return` |
+| launcher | rofi | `Alt+Space` |
+| screenshots | grim + slurp + wayfreeze, annotated in satty | `Print` (an area), `Shift+Print` (all, to the clipboard) |
+| clipboard | wl-clipboard (`wl-copy`, `wl-paste`), wl-clip-persist, cliphist | `Super+V`: history |
+| sound | PipeWire, WirePlumber, pipewire-pulse | volume keys; `wpctl status` |
+| portals | xdg-desktop-portal with the wlr (screenshots, screen sharing) and gtk (file pickers) backends | |
+| passwords for programs | gnome-keyring (it asks for a keyring password the first time a program stores one) | |
+| brightness | brightnessctl | brightness keys |
+| key and mouse events | wev | |
+
+The `firefox` mixin adds Firefox, the default browser. It plays
+DRM-protected streams (Netflix, Spotify, Disney+ ...): the first site that
+needs DRM shows a bar asking to enable it, and Firefox then downloads
+Google's Widevine module by itself.
+
+The `qutebrowser` mixin adds qutebrowser (the default browser if there is
+no Firefox), mpv and yt-dlp (videos), GStreamer and its plugins, hunspell
+dictionaries (in qutebrowser: `:set spellcheck.languages '["en-US"]'`),
+pdf.js (PDFs open in qutebrowser) and `certutil`. qutebrowser can't play
+DRM-protected streams; YouTube and the like work.
+
+mango reads `~/.config/mango/config.conf`, or `/etc/mango/config.conf` if you
+don't have one. To customize it:
+
+```sh
+mkdir -p ~/.config/mango && cp /etc/mango/config.conf ~/.config/mango/
+```
+
+The copy ends with `source=/etc/mango/sixos.conf`: keep that line, it adds
+the bindings and the clipboard programs above (and keeps them up to date).
+
+Programs that should run for as long as you're logged in (a notification
+daemon, a status bar) go in the `session-commands` setting; sound is always
+started. See [services.md](services.md#programs-that-run-with-your-session).
+
+Without the `desktop` mixin, the machine boots to a text login on tty1,
+with the network and the rescue tools.
+
+## Services
+
+Services are started at boot by s6-rc. Every long-running service has a log
+in `/var/log/<name>/current`.
+
+| task | command |
+| --- | --- |
+| list running services | `doas s6-rc -a list` |
+| list all services | `doas s6-rc-db list all` |
+| start a service (and what it needs) | `doas s6-rc -u change NAME` |
+| stop it (and what needs it) | `doas s6-rc -d change NAME` |
+| restart a long-running one | `doas s6-svc -r /run/service/NAME` |
+| is it running, since when | `doas s6-svstat /run/service/NAME` |
+| read its log, with readable times | `s6-tai64nlocal < /var/log/NAME/current` |
+| follow its log | `tail -f /var/log/NAME/current` |
+
+A service that crashes is restarted automatically (about once a second). A
+service that *fails to start* is reported once and left alone; s6-rc has no
+"failed" state to look at later, so check the log.
+
+To add services, see [services.md](services.md).
+
+## Users and passwords
+
+Users are defined in the configuration (yours by the `username` setting),
+the password hashes live only in `/etc/shadow`. To change a password:
+
+```sh
+HASH=$(mkpasswd -m sha512)                            # asks for the new password
+doas sed -i "s|^me:[^:]*:|me:$HASH:|" /etc/shadow     # `root` instead of `me` for root
+```
+
+New users go in an inline mixin (`/etc/passwd` is generated from the
+configuration), then get a line in `/etc/shadow`:
+
+```nix
+    ({ pkgs, ... }: {
+      users.alice.__assign = {
+        uid = 1001;
+        hashed-password = "x";        # "x": the hash is in /etc/shadow
+        home-directory = "/home/alice";
+        shell = "${pkgs.bashInteractive}/bin/bash";
+        groups = [ "_video" "_input" "_audio" ];
+      };
+    })
+```
+
+and their home directory: `doas mkdir -m 700 /home/alice && doas chown 1001:1001 /home/alice`.
+
+## Network and Wi-Fi
+
+NetworkManager handles Wi-Fi and wired networks:
+
+```sh
+nmtui                         # a menu: connect, edit networks
+nmcli device wifi list        # networks in range
+nmcli device wifi connect "My Network" --ask
+```
+
+No `doas` needed. The networks you connect to are saved in
+`/etc/NetworkManager/system-connections/` and survive updates and
+reinstalls that reuse the disk. Wired networks are configured by DHCP as
+soon as a cable is plugged in.
+
+Settings for NetworkManager itself: the `networkmanager-settings` setting
+(e.g. `{ main.dns = "none"; }`, `{ device."wifi.scan-rand-mac-address" = "no"; }`),
+or files in `/etc/NetworkManager/conf.d/`, which need no rebuild
+(`doas s6-svc -r /run/service/networkmanager` after a change).
+
+## Tools for when something is broken
+
+The `rescue-tools` mixin installs enough to repair the system from its own
+console without a second computer: `vim`, `nano`, `git`, `curl`, `wget`,
+`ssh`/`scp`, `rsync`, `w3m` (a text web browser, e.g. for a captive
+portal), `nmtui`/`nmcli`/`iw`, `htop`, `tmux`, `lsblk`, `parted`, `gdisk`,
+`mkfs.ext4`/`mkfs.fat`, `efibootmgr`, `lspci`, `lsusb`, `file`, `tree`,
+`jq`, `rg`, `ncdu`, `lsof`, `unzip`, `xz`, `zstd`.
+
+The console login on tty2 (tty1 without the desktop) works even when ly or
+mango don't. If the last update broke something, pick
+**"sixos (fallback)"** in GRUB.
+
+## Files in /etc
+
+`/etc/passwd`, `/etc/group`, `/etc/hosts`, `/etc/doas.conf` and
+`/etc/profile` are links into `/run/current-system/etc/`, so they follow each
+`switch`. So are `/etc/pam.d`, `/etc/ssl`, `/etc/nix`, `/etc/gitconfig`,
+`/etc/mango` and `/etc/fonts`. The rest of `/etc` is ordinary files you may
+edit.
+
+To have the configuration manage another file, add it to
+`extra-configuration-links` in a mixin:
+
+```nix
+    ({ pkgs, ... }: {
+      extra-configuration-links."etc/foo.conf".__assign =
+        pkgs.writeText "foo.conf" "...";
+    })
+```
+
+It then appears in `/run/current-system/etc/`. Link it into `/etc` once
+yourself (`doas ln -s /run/current-system/etc/foo.conf /etc/foo.conf`);
+after that it follows every `switch`.
+
+## Updating
+
+```sh
+sixos-rebuild switch --update
+```
+
+`--update` runs `git pull --ff-only` in `/etc/sixos` (as root, with doas)
+before building: you get the newest sixos and nixpkgs, and whatever you
+pushed from your other machines. `main` gets new pins only when the VM test
+passed with them. It prints the commits it pulled, and how to go back
+(`doas git -C /etc/sixos reset --hard <old commit>`, then `sixos-rebuild
+switch`), or pick "sixos (fallback)" in GRUB.
+
+If you committed in `/etc/sixos` and didn't push, the pull can't
+fast-forward; merge yourself (`cd /etc/sixos && doas git pull`).
+
+If an update renames or drops a setting or a mixin, the build stops with
+an error naming it, and nothing is switched.
+
+To free disk space: `doas nix-collect-garbage`. It never removes the
+current or the fallback system.
+
+## Coming from an older install
+
+Installs from before this repository existed have an `/etc/sixos` with only
+`hosts/<host>.nix`, `default.nix` and `sixos-laptop.json` (or a whole copy
+of sixos-laptop). To change over:
+
+```sh
+doas mv /etc/sixos /etc/sixos.old
+doas git clone https://github.com/MaezrFulldive/sixos-config /etc/sixos
+```
+
+Then make `/etc/sixos/hosts/<host>.nix` match the old one
+(`/etc/sixos.old/hosts/<host>.nix`, or `site/hosts/` in a whole copy):
+
+| old setting | now |
+| --- | --- |
+| `args@{ laptop-host, ... }: laptop-host args { ... }` | `{ mixins, ... }: { settings = { ... }; mixins = with mixins; [ ... ]; }` |
+| `username`, `uid`, `root-disk-modules`, `session-commands`, `ly-settings`, `networkmanager-settings` | the same, in `settings` |
+| `extra-packages` | `packages`, in `settings` |
+| `desktop = true` | the `desktop` mixin |
+| `firefox` (on with the desktop) | the `firefox` mixin |
+| `qutebrowser = true` | the `qutebrowser` mixin |
+| `sshd = true` | the `sshd` mixin |
+| `console`, `kernel-params` | `console` in `settings`; kernel parameters in an inline mixin |
+| `extra-config = host: { ... }` | an inline mixin at the end: `({ host, ... }: { ... })` |
+
+and switch, with the `sixos-rebuild` you have (it builds the new
+`/etc/sixos` as it is):
+
+```sh
+sixos-rebuild switch
+```
+
+Once that works, `doas rm -r /etc/sixos.old`.
