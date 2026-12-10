@@ -15,6 +15,7 @@
     packages = pkgs: with pkgs; [ 
         helix 
 	bat
+	yazi
 	#claude-code 
         #thunderbird
     ];
