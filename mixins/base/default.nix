@@ -207,9 +207,15 @@ in
     passthru.after = [ host.targets.mounts."" ];
   };
 
-  # The nix-daemon does the downloading for `nix-build` run as a user; it is
-  # started before /etc/ssl may exist, so tell it where the certificates are.
+  # The nix-daemon does the downloading and building for `nix-build` run as
+  # a user.  sixos's service runs Nix 2.3 by default, which can't build
+  # today's nixpkgs ("/setup: No such file or directory", then it crashes:
+  # "unexpected end-of-file"); that only shows once something isn't in the
+  # binary cache (Claude Code, Discord, the fingerprint driver), so it runs
+  # the system's own Nix (`nix --version`).  It is started before /etc/ssl
+  # may exist, so tell it where the certificates are.
   targets.nix-daemon.__assign = host.services.nix-daemon {
+    package = pkgs.nix;
     options.ssl-cert-file = ca-file;
   };
 
