@@ -140,12 +140,17 @@ in
   # nix all fail.  chronyd keeps retrying until the network is up, steps the
   # clock whenever it is off by more than a second (e.g. after a suspend),
   # and keeps the hardware clock in sync.  `chronyc tracking` shows it.
-  # (/run/chrony is the run directory nixpkgs' chrony is built with; it must
-  # belong to _chrony, which the service's mkdir does.)
+  # nixpkgs' chrony keeps its pid file and command socket in /var/run/chrony,
+  # which doesn't exist here (chronyd would exit at once: "Could not open
+  # /var/run/chrony/chronyd.pid"), so they go to /run/chrony.  That
+  # directory must belong to _chrony, which the service's mkdir does.
+  # (chronyc falls back to UDP on 127.0.0.1, so `chronyc tracking` works.)
   targets.chrony.__assign = host.services.chrony {
     package = desktop-pkgs.chrony;
     log-dir = "/run/chrony";
     conf-text = ''
+      pidfile /run/chrony/chronyd.pid
+      bindcmdaddress /run/chrony/chronyd.sock
       pool pool.ntp.org iburst
       makestep 1 -1
       rtcsync
