@@ -17,9 +17,16 @@ the same on every machine:
 | `patches/sixos/` | the changes this setup makes to sixos |
 | `default.nix`, `lib/` | puts it together, so `nix-build /etc/sixos -A hosts.slave1.configuration` builds the system |
 
-It belongs to root: everyone can read it, changing it takes `doas`
-(`doas vim ...`, `doas git ...`). `git log`, `git diff` and `git status`
-work as you.
+It belongs to **you**, not to root, so editing it and every git command
+there work as your user, with your own SSH key: `vim`, `git pull`,
+`git commit`, `git push`, no `doas` in front of any of them. (Root can't
+do that: `doas` clears the environment and sets `HOME=/root`, so `ssh`
+there finds neither `~/.ssh/id_*` nor `$SSH_AUTH_SOCK`.) Changing the
+*system* still takes root, and `sixos-rebuild` asks `doas` for that one
+step itself.
+
+The `sixos-config-owner` target (`mixins/base`) sets the ownership at every
+boot, so a fresh install gets it too.
 
 There is no channel and no `nixos-rebuild`. The system is whatever
 `nix-build` builds from `/etc/sixos` (`sixos-rebuild` does that for you).
@@ -27,7 +34,7 @@ There is no channel and no `nixos-rebuild`. The system is whatever
 ## Change something, then switch to it
 
 ```sh
-doas vim /etc/sixos/hosts/slave1.nix
+vim /etc/sixos/hosts/slave1.nix
 sixos-rebuild switch
 ```
 
@@ -37,7 +44,7 @@ for the last step:
 
 | | does | the same by hand |
 | --- | --- | --- |
-| `switch` | switch the running system (restarting only the services whose configuration changed), and boot it from now on | `doas ./result/bin/deploy` |
+| `switch` | switch the running system (starting the services the configuration adds, restarting the ones whose configuration changed, stopping the ones it drops), and boot it from now on | `doas ./result/bin/deploy` |
 | `boot` | boot it from the next boot on; the running system is untouched | `doas ./result/bin/nextboot` |
 | `test` | switch the running system only; a reboot goes back | `doas ./result/bin/activate` |
 | `dry-activate` | show which services would start, stop or restart | `doas ./result/bin/dry-activate` |
@@ -47,6 +54,13 @@ Two options work with all of them. `--update` first pulls the newest
 commits ([Updating](#updating)). `--config DIR` builds from another clone
 instead of `/etc/sixos`, say `~/sixos-config`, to try a change before
 committing it.
+
+`--host NAME` builds `hosts/NAME.nix` instead of the one named after the
+machine. You need it when the two don't agree -- after renaming a host
+file, say: `sixos-rebuild switch` then says there is no
+`hosts/<old name>.nix` and lists the host files there are. Switch once with
+`--host <new name>`; the machine takes that name at the next boot (the
+`set-hostname` service), and plain `sixos-rebuild switch` finds it again.
 
 If a change breaks booting, pick **"sixos (fallback)"** in GRUB: it is the
 system you booted before the last `switch`/`boot`.
@@ -62,15 +76,14 @@ get them:
 ```sh
 cd /etc/sixos
 git diff
-doas git commit -am "slave1: add thunderbird"
-doas git push            # needs your GitHub credentials as root; or see below
+git commit -am "slave1: add thunderbird"
+git push
 ```
 
-If you'd rather not push as root, work in a clone of your own and let
-`/etc/sixos` pull from GitHub:
+Or work in a clone of your own and let `/etc/sixos` pull from GitHub:
 
 ```sh
-git clone https://github.com/MaezrFulldive/sixos-config ~/sixos-config
+git clone git@github.com:MaezrFulldive/sixos-config ~/sixos-config
 cd ~/sixos-config && vim hosts/slave1.nix
 sixos-rebuild build --config ~/sixos-config     # try it
 git commit -am "slave1: add thunderbird" && git push
@@ -160,6 +173,19 @@ started. See [services.md](services.md#programs-that-run-with-your-session).
 
 Without the `desktop` mixin, the machine boots to a text login on tty1,
 with the network and the rescue tools.
+
+### SSH keys
+
+Logging in through ly starts one `ssh-agent` for the session, on
+`/run/user/<uid>/ssh-agent`, and puts the keys in `~/.ssh/` that have no
+passphrase into it. `$SSH_AUTH_SOCK` points at it in every terminal and in
+everything started from the session, so `ssh`, `git` and `scp` just work,
+and there is no `eval "$(ssh-agent -s)"` to repeat (each of those left
+another agent running).
+
+A key with a passphrase is left out, because nothing can ask for it at
+login; add it once per session with `ssh-add ~/.ssh/<key>`. `ssh-add -l`
+lists what the agent holds.
 
 ## Services
 
@@ -271,15 +297,15 @@ after that it follows every `switch`.
 sixos-rebuild switch --update
 ```
 
-`--update` runs `git pull --ff-only` in `/etc/sixos` (as root, with doas)
-before building: you get the newest sixos and nixpkgs, and whatever you
-pushed from your other machines. `main` gets new pins only when the VM test
-passed with them. It prints the commits it pulled, and how to go back
-(`doas git -C /etc/sixos reset --hard <old commit>`, then `sixos-rebuild
-switch`), or pick "sixos (fallback)" in GRUB.
+`--update` runs `git pull --ff-only` in `/etc/sixos` before building: you
+get the newest sixos and nixpkgs, and whatever you pushed from your other
+machines. `main` gets new pins only when the VM test passed with them. It
+prints the commits it pulled, and how to go back (`git -C /etc/sixos reset
+--hard <old commit>`, then `sixos-rebuild switch`), or pick
+"sixos (fallback)" in GRUB.
 
 If you committed in `/etc/sixos` and didn't push, the pull can't
-fast-forward; merge yourself (`cd /etc/sixos && doas git pull`).
+fast-forward; merge yourself (`cd /etc/sixos && git pull`).
 
 If an update renames or drops a setting or a mixin, the build stops with
 an error naming it, and nothing is switched.
@@ -295,8 +321,12 @@ of sixos-laptop). To change over:
 
 ```sh
 doas mv /etc/sixos /etc/sixos.old
-doas git clone https://github.com/MaezrFulldive/sixos-config /etc/sixos
+git clone git@github.com:MaezrFulldive/sixos-config /tmp/sixos-config
+doas mv /tmp/sixos-config /etc/sixos
 ```
+
+(Clone it as yourself, so it is yours and `git push` works; the
+`sixos-config-owner` target takes care of that from the first boot on.)
 
 Then make `/etc/sixos/hosts/<host>.nix` match the old one
 (`/etc/sixos.old/hosts/<host>.nix`, or `site/hosts/` in a whole copy):

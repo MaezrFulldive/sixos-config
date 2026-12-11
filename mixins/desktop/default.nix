@@ -23,7 +23,7 @@ let
   uid = toString settings.uid;
 
   session = import ./session.nix {
-    inherit lib desktop-pkgs;
+    inherit lib desktop-pkgs uid;
     inherit (settings) session-commands;
     ca-file = "/run/current-system/etc/ssl/certs/ca-certificates.crt";
     locale-env = import ../base/locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8");

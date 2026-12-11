@@ -1,0 +1,28 @@
+diff --git a/mkConfiguration/default.nix b/mkConfiguration/default.nix
+index 2a66d6e..3ea11ab 100644
+--- a/mkConfiguration/default.nix
++++ b/mkConfiguration/default.nix
+@@ -344,8 +344,23 @@ let
+ 
+       # s6-ln is used because POSIX ln is defined such that it cannot be atomic.
+       ${pkgs.s6-portable-utils}/bin/s6-ln -sfn ${builtins.placeholder "out"} /run/current-system
+       ${pkgs.nix}/bin/nix-env -p /nix/var/nix/profiles/activated --set ${builtins.placeholder "out"}
++
++      # Bring the running machine to the state the new configuration asks
++      # for: start the services it adds.  s6-rc-update above only converts
++      # the live database -- it restarts services whose definition changed
++      # and stops services the new configuration no longer has, but it never
++      # starts a newly added one, so without this a service added to a
++      # machine would sit in the database, defined but down, until the next
++      # boot.  (No -p: only what `default` wants is started, and nothing a
++      # person started by hand outside it is stopped.)
++      #
++      # A service that fails or hangs on startup must not fail the whole
++      # activation: `deploy` runs nextboot after this, and that is what makes
++      # the new system the one that boots.
++      ${pkgs.s6-rc}/bin/s6-rc -v2 -t 120000 -u change default \
++        || echo "activate: not every service started; see /var/log/<service> and \`s6-rc -a list\`" >&2
+       exit 0
+     fi
+ 
+     # first activation after a new bootup

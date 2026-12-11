@@ -102,8 +102,9 @@ in
       build-users-group = _nixbld
       ssl-cert-file = ${ca-file}
     '';
-    # /etc/sixos belongs to root; git may still read it as any user
-    # (`git log`, `git diff`, `git status`)
+    # /etc/sixos belongs to you (the sixos-config-owner target below), so
+    # git refuses to read it as *root* ("dubious ownership") -- which
+    # `doas git -C /etc/sixos ...` and anything root runs there would hit.
     "etc/gitconfig" = pkgs.writeText "gitconfig" ''
       [safe]
       	directory = /etc/sixos
@@ -190,6 +191,31 @@ in
       ${pkgs.busybox}/bin/chmod 4511 /run/wrappers/bin/.unix_chkpwd.tmp
       ${pkgs.busybox}/bin/mv -f /run/wrappers/bin/.unix_chkpwd.tmp /run/wrappers/bin/unix_chkpwd
     '';
+  };
+
+  # /etc/sixos (the clone of sixos-config this machine is built from) belongs
+  # to you, not to root.  Then editing the configuration and every git
+  # command there -- `pull`, `commit`, `push` -- works as your user, with
+  # your own SSH key and ssh-agent.  As root (`doas git pull`) none of that
+  # is in reach: doas clears the environment and sets HOME=/root, so ssh
+  # finds neither ~/.ssh/id_* nor $SSH_AUTH_SOCK, which is why pulling used
+  # to need `doas env SSH_AUTH_SOCK=$SSH_AUTH_SOCK git pull`.
+  #
+  # Changing the system still takes doas (`sixos-rebuild` asks for it); this
+  # only decides who may edit the files it builds from.  That is you, who is
+  # in wheel and can become root with doas anyway.
+  targets.sixos-config-owner.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "sixos-config-owner-up" ''
+      #!${pkgs.runtimeShell}
+      d=/etc/sixos
+      [ -d "$d" ] || exit 0
+      # the whole clone, .git included; skipped once it is already yours
+      if [ "$(${pkgs.busybox}/bin/stat -c %u "$d")" != "${toString uid}" ]; then
+        ${pkgs.busybox}/bin/chown -R ${toString uid}:${toString uid} "$d"
+      fi
+      true
+    '';
+    passthru.after = [ host.targets.mounts."" ];
   };
 
   # /etc/ssl -> /run/current-system/etc/ssl, for programs that look for

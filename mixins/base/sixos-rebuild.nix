@@ -61,12 +61,22 @@ desktop-pkgs.writeShellScriptBin "sixos-rebuild" ''
   [ "$(id -u)" != 0 ] || die "run it as your user, not with doas (it uses doas itself)"
   [ -d "$config" ] || die "$config does not exist"
   config=$(realpath "$config")
-  [ -f "$config/hosts/$host.nix" ] \
-    || die "there is no $config/hosts/$host.nix (use --host, or add the file)"
+  if [ ! -f "$config/hosts/$host.nix" ]; then
+    echo "sixos-rebuild: there is no $config/hosts/$host.nix" >&2
+    echo "this machine's host name is \"$host\"; $config/hosts has:" >&2
+    for f in "$config"/hosts/*.nix; do
+      [ -f "$f" ] && echo "  $(basename "$f" .nix)" >&2
+    done
+    echo "pick one with --host NAME, or add the file; after switching to a host" >&2
+    die "the machine takes its name at the next boot, and plain \`sixos-rebuild $action\` finds it"
+  fi
 
   if [ -n "$update" ]; then
     [ -d "$config/.git" ] || die "--update: $config is not a git clone"
-    # /etc/sixos belongs to root: pull as root there, as you in your own clone
+    # Pull as whoever owns the clone.  /etc/sixos belongs to you (the
+    # sixos-config-owner target in mixins/base), so this is you and your own
+    # SSH key is used; the doas fallback is for a clone that is still root's
+    # -- one on a machine that hasn't booted this configuration yet.
     if [ -w "$config" ]; then as_owner=(); else as_owner=(doas); fi
     old=$(${git} -C "$config" rev-parse HEAD)
     echo "pulling the newest commits into $config"

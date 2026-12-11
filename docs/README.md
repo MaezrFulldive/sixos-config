@@ -14,7 +14,7 @@ installing. These pages cover living with the result:
 The short version:
 
 ```sh
-doas vim /etc/sixos/hosts/slave1.nix      # change something
+vim /etc/sixos/hosts/slave1.nix           # change something
 sixos-rebuild switch                      # build it, switch to it, boot it from now on
 sixos-rebuild switch --update             # pull the newest commits first
 ```
