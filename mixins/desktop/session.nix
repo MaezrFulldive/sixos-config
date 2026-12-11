@@ -55,7 +55,13 @@ let
 
   # PipeWire, then (once its socket exists) the session manager and the
   # PulseAudio server; all three stop when the session ends.
+  #
+  # PipeWire finds the sound cards in the udev database the sound mixin
+  # writes (mixins/sound.nix), and only the real libudev reads that, so
+  # keep libudev-zero out of the way: mango's wrapper puts it first for
+  # everything *it* starts, which would leave the session silent.
   sixos-audio = p.writeShellScript "sixos-audio" ''
+    unset LD_LIBRARY_PATH
     trap 'kill $(jobs -p) 2>/dev/null' EXIT TERM INT
     ${p.pipewire}/bin/pipewire &
     for _ in $(seq 50); do

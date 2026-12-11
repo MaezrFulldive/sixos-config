@@ -140,7 +140,7 @@ defaults are made for ([`mixins/desktop/session.nix`](../mixins/desktop/session.
 | launcher | rofi | `Alt+Space` |
 | screenshots | grim + slurp + wayfreeze, annotated in satty | `Print` (an area), `Shift+Print` (all, to the clipboard) |
 | clipboard | wl-clipboard (`wl-copy`, `wl-paste`), wl-clip-persist, cliphist | `Super+V`: history |
-| sound | PipeWire, WirePlumber, pipewire-pulse | volume keys; `wpctl status` |
+| sound | PipeWire, WirePlumber, pipewire-pulse; the cards come from the [`sound`](../mixins/sound.nix) mixin | volume keys; `wpctl status` |
 | portals | xdg-desktop-portal with the wlr (screenshots, screen sharing) and gtk (file pickers) backends | |
 | passwords for programs | gnome-keyring (it asks for a keyring password the first time a program stores one) | |
 | brightness | brightnessctl | brightness keys |

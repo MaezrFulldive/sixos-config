@@ -4,6 +4,9 @@
 # a keyring (./session.nix).  Without it a machine boots to a text login on
 # tty1.
 #
+# It starts PipeWire, but what makes the sound cards visible to it is the
+# `sound` mixin; a host wants both (profiles/laptop.nix lists both).
+#
 # Fonts: DejaVu, Noto (with emoji) and Iosevka, which is the `monospace`
 # font (foot's, and every other terminal's and editor's that asks for it).
 #
@@ -94,7 +97,9 @@ in
       host.targets.seatd
       host.targets.run-user
       host.targets.pam-helpers
-    ];
+    ]
+    # so a session never starts sound before the cards are visible to it
+    ++ lib.optional (has-mixin "sound") host.targets.sound-cards;
   };
 
   # nixpkgs' gnome-keyring starts (over D-Bus) the NixOS path
