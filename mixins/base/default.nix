@@ -100,7 +100,7 @@ in
       # Nix search path".  It is the same nixpkgs the desktop is built from
       # (pins.json, updated weekly), so an ad-hoc shell reuses what the
       # system already has instead of downloading another tree.
-      export NIX_PATH=nixpkgs=${sources.nixpkgs-desktop-path}
+      export NIX_PATH=nixpkgs=/run/current-system/etc/nixpkgs
       export EDITOR=vim PAGER=less
       export LANG=${locale-env.LANG} LOCALE_ARCHIVE_2_27=${locale-env.LOCALE_ARCHIVE_2_27}
     '';
@@ -114,7 +114,7 @@ in
       # non-login shell, and there `nix-shell -p fastfetch` still failed
       # with "file 'nixpkgs' was not found in the Nix search path".  Set
       # here it holds for every shell, every script, and for root.
-      nix-path = nixpkgs=${sources.nixpkgs-desktop-path}
+      nix-path = nixpkgs=/run/current-system/etc/nixpkgs
     '';
     # /etc/sixos belongs to you (the sixos-config-owner target below), so
     # git refuses to read it as *root* ("dubious ownership") -- which
@@ -136,6 +136,10 @@ in
       protocols: files
       services:  files
     '';
+    # <nixpkgs> for `nix-shell -p ...`, under a name that does not change
+    # when pins.json does, so nothing has to be re-exported after an update:
+    # the link stays, its content follows each switch.
+    "etc/nixpkgs" = sources.nixpkgs-desktop-path;
     "etc/ssl/certs/ca-certificates.crt" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     "etc/ssl/certs/ca-bundle.crt" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     # where nixpkgs' git/curl look when SSL_CERT_FILE isn't set (e.g. with doas)
@@ -236,8 +240,16 @@ in
   # certificates there rather than in $SSL_CERT_FILE (e.g. anything run with
   # doas, which clears the environment), /etc/nix (nix.conf),
   # /etc/gitconfig and /etc/nsswitch.conf (above).
-  # Systems installed before these existed get the links when this starts
-  # (at boot, or when `deploy` switches to a system that has it).
+  # Systems installed before these existed get the links when this starts.
+  # That is at boot only: s6-rc never re-runs a oneshot that is already up,
+  # so `switch` alone does not repair a link that is already wrong (/etc/nix
+  # survived two switches pointing at a misspelled /run/curent-system).  To
+  # fix one without rebooting, either re-run this oneshot
+  #   doas s6-rc -d change etc-ssl && doas s6-rc -u change etc-ssl
+  # or just replace the link
+  #   doas ln -sfn /run/current-system/etc/nix /etc/nix
+  # The links themselves never need updating: each points into
+  # /run/current-system, so its content follows every switch.
   targets.etc-ssl.__assign = host.six.mkOneshot {
     up = pkgs.writeScript "etc-ssl-up" ''
       #!${pkgs.runtimeShell}
