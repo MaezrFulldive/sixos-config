@@ -32,6 +32,9 @@ the whole: `with mixins; [ base boot-uefi network ... ]` works as well.
 
 Each is a file (or a directory with a `default.nix`) in
 [`mixins/`](../mixins). The settings a mixin reads are listed at its top.
+One line each below; [every mixin in detail](mixins-reference.md) has a
+section per mixin, with the defaults of its settings, the services it
+starts, and what it needs from the others.
 
 | mixin | what it is | settings it reads |
 | --- | --- | --- |
@@ -51,7 +54,9 @@ Each is a file (or a directory with a `default.nix`) in
 | [`sshd`](../mixins/sshd.nix) | sshd, key logins only, for pushing updates from another machine | |
 
 The defaults of the settings several mixins share (`uid = 1000`,
-`packages`, `session-commands`) are in [`lib/make-host.nix`](../lib/make-host.nix).
+`packages`, `session-commands`) are in [`lib/make-host.nix`](../lib/make-host.nix);
+[every setting](mixins-reference.md#every-setting) lists all of them in one
+table.
 
 ## Order
 

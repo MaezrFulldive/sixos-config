@@ -64,7 +64,8 @@ nix-build -A hosts.slave1.configuration
 ```
 
 The [docs](docs/README.md) cover the rest: [configuring a machine](docs/configuring.md),
-[hosts and mixins](docs/mixins.md), [several machines](docs/multiple-machines.md),
+[hosts and mixins](docs/mixins.md) (and [every mixin in
+detail](docs/mixins-reference.md)), [several machines](docs/multiple-machines.md),
 [services without systemd](docs/services.md), and
 [sixos for NixOS users](docs/sixos-for-nixos-users.md).
 
