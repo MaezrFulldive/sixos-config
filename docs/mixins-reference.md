@@ -22,6 +22,7 @@ All of them are optional except `username`, and they all go in the
 | `root-disk-modules` | `boot-uefi` | `[ "nvme" ]` | kernel modules the initrd loads to find the root disk; SATA: `[ "ahci" "sd_mod" ]` |
 | `console` | `boot-uefi` | `tty2` with `desktop`, else `tty1` | where kernel messages and the rescue `login:` go: `{ device = "tty2"; }` |
 | `networkmanager-settings` | `network` | `{ }` | extra `NetworkManager.conf`, e.g. `{ main.dns = "none"; }` |
+| `ignored-sound-cards` | `sound` | `[ "pcsp" ]` | sound cards to keep out of the sound graph, named as `/proc/asound/cards` lists them; the PC speaker (`pcsp`) is a real ALSA card and would turn up as a second sink that beeps, so it is ignored by default |
 | `session-commands` | `desktop` | `[ ]` | programs started with your session, stopped with it: `[ "waybar" ]` |
 | `ly-settings` | `desktop`, `dotfiles` | `{ }` | extra `/etc/ly/config.ini`; wins over the `dotfiles` look |
 | `dotfiles` | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | which programs' files each user gets: `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
@@ -43,9 +44,10 @@ Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 
 | mixin | targets |
 | --- | --- |
-| `base` | `chrony` `zram` `pam-helpers` `etc-ssl` `nix-daemon` (and it **removes** sixos's default `sshd`) |
+| `base` | `chrony` `zram` `pam-helpers` `etc-ssl` `nix-daemon` `sixos-config-owner` (and it **removes** sixos's default `sshd`) |
 | `boot-uefi` | `esp-modules` |
 | `network` | `dbus` `wpa-supplicant` `networkmanager` (and it **removes** sixos's default `dnscache`) |
+| `sound` | `sound-cards` |
 | `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` |
 | `dotfiles` | `dotfiles` (and it changes `ly`) |
 | `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
@@ -67,8 +69,9 @@ made has to come after it:
 | `fingerprint` | `desktop` | it replaces `/etc/pam.d/ly` with one that accepts a finger |
 
 Nothing else has an order constraint. In particular `has-mixin` looks at the
-whole list, not at what came before, so `firefox`, `qutebrowser` and
-`desktop` can be in any order: `desktop` sees the browser either way.
+whole list, not at what came before, so `firefox`, `qutebrowser`, `sound`
+and `desktop` can be in any order: `desktop` sees the browser, and waits for
+`sound-cards`, either way.
 
 The profiles already satisfy all of this, and a host file adds its own
 mixins after the profile, which is the right end.
@@ -126,6 +129,7 @@ type their password (sixos's own default is `nopass` for wheel).
 | `pam-helpers` | installs the setuid `unix_chkpwd` at `/run/wrappers/bin`, where nixpkgs' PAM looks for it. Without it `doas` rejects every password |
 | `etc-ssl` | links `/etc/ssl`, `/etc/nix`, `/etc/gitconfig` and `/etc/nsswitch.conf` into the current system, for systems installed before those existed |
 | `nix-daemon` | the builder for `nix-build` run as a user. It runs **the system's Nix**, not sixos's default 2.3, which can't build today's nixpkgs (it crashes with "unexpected end-of-file") — which only shows when something isn't in the binary cache |
+| `sixos-config-owner` | `chown -R` of `/etc/sixos`, `.git` included, to you, so you can edit and commit the configuration without `doas` (it does nothing once the clone is already yours). Changing the *system* still takes `doas` — `sixos-rebuild` asks for it; this only decides who owns the files it builds from, and you are in `wheel` anyway. Runs after the mounts |
 
 It also **removes** the `sshd` target sixos starts by default; the
 [`sshd`](#sshd) mixin is what turns it back on.
@@ -214,6 +218,45 @@ and `usbutils` (`lspci`, `lsusb`), and `unzip zip xz zstd`.
 `vim`, `less` and `wget` come with [`base`](#base); `nmtui` with
 [`network`](#network).
 
+## `sound`
+
+[`mixins/sound.nix`](../mixins/sound.nix) · the programs come with
+[`desktop`](#desktop)
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `ignored-sound-cards` | `[ "pcsp" ]` | cards to keep out of the sound graph, named as `/proc/asound/cards` lists them |
+
+PipeWire finds sound cards through libudev and skips every card that doesn't
+carry a `SOUND_INITIALIZED` property. Elsewhere udev's own rule
+(`78-sound-card.rules`) sets it once the card's subdevices exist; sixos runs
+mdevd and no udevd, so nothing ever did: every card was skipped and `wpctl
+status` listed no Audio Devices at all, only a "Dummy Output" sink that
+plays into nothing. That, not a missing driver or a permission, is what made
+this machine silent — `/dev/snd` was there all along, and already readable
+by `_audio` ([`base`](#base)).
+
+libudev-zero, which the rest of the desktop uses to enumerate devices
+([services.md](services.md#what-systemd-would-have-provided)), cannot stand
+in here: it lists only devices that have a device node, and an ALSA *card*
+has none (its subdevices do). So this is the one place that keeps the real
+libudev and writes the property into the udev database instead, which
+libudev reads alongside sysfs. PipeWire then behaves as it does on NixOS:
+real sinks and sources, the card's profiles (speakers, headphones, HDMI),
+its routes, and its hardware mixer — so the volume keys move the card's own
+volume, not a software one.
+
+**Targets.**
+
+| target | what it does |
+| --- | --- |
+| `sound-cards` | a oneshot, after `coldplug`: waits for `/sys/class/sound/card*` to appear (a card can show up a moment after coldplug finishes, as the backlight does), then writes `SOUND_INITIALIZED=1` into `/run/udev/data/+sound:<card>` for each one — or `ACP_IGNORE=1`, PipeWire's own "leave this card alone", for the cards in `ignored-sound-cards` |
+
+A card plugged in *during* a session still isn't picked up: PipeWire would
+want a udev hotplug event for it, and mdevd's rebroadcast is the kernel's
+own format (for libudev-zero), not that. Log out and back in and the new
+card is there.
+
 ## `desktop`
 
 [`mixins/desktop/default.nix`](../mixins/desktop/default.nix) ·
@@ -231,15 +274,22 @@ mixin a machine boots to a text login.
 
 **The session.** There is no systemd and no logind, so nothing would give
 you a session bus or user services. `mango-session` does it instead: it
-exports the session environment, runs `dbus-run-session`, starts sound and
-your `session-commands` in the background, then becomes mango — and kills
-them all when mango exits. ly runs it because the mixin rewrites the
+exports the session environment, runs `dbus-run-session`, starts sound, an
+ssh-agent and your `session-commands` in the background, then becomes
+mango — and kills them all when mango exits. ly runs it because the mixin rewrites the
 `Exec=` of mango's `.desktop` file from `mango` to `mango-session`.
 
 Two things the environment settles: `XDG_CONFIG_DIRS` points at
 `sw/etc/xdg`, which is where the files saying *which portal does what* live,
 and `NIXOS_OZONE_WL=1`, which makes nixpkgs' Electron programs (Discord)
 run on Wayland rather than X11.
+
+**One ssh-agent for the whole session**, on `/run/user/<uid>/ssh-agent`,
+which is what `SSH_AUTH_SOCK` points at everywhere in the session. The path
+never changes, so every terminal, editor and git finds the same agent: no
+`eval "$(ssh-agent -s)"` per shell, each one leaving another agent behind.
+It starts when you log in and is killed when mango exits, so a key you
+`ssh-add` is held for exactly as long as the session.
 
 mango itself is wrapped with `LD_LIBRARY_PATH` pointing at `libudev-zero`.
 sixos has no udevd (it uses mdevd), and nixpkgs' libinput and wlroots are
@@ -250,7 +300,13 @@ means nothing has to be rebuilt.
 
 **Sound** is PipeWire: `pipewire`, then (once its socket exists)
 `wireplumber` and `pipewire-pulse`. `wpctl status` lists the devices. It is
-always started, it is not a `session-command`.
+always started, it is not a `session-command`. What makes the sound *cards*
+visible to it is the [`sound`](#sound) mixin — this mixin brings the
+programs, that one the cards, and a machine with a sound card wants both.
+The audio script also clears `LD_LIBRARY_PATH` first: mango's wrapper puts
+libudev-zero ahead of the real libudev for everything it starts, and
+libudev-zero cannot see a card, so leaving it in would leave the session
+silent.
 
 **What's in the session:** `foot` (terminal, Alt+Return), `rofi`
 (launcher, Alt+Space), mesa, the portals (`xdg-desktop-portal` with the
@@ -295,7 +351,7 @@ qutebrowser, video and audio go to mpv).
 | --- | --- |
 | `seatd` | seat management, so mango can use the GPU and input devices without being root. Members of `_video` may take the seat |
 | `run-user` | creates `/run/user/<uid>`, mode 0700, owned by you. ly sets `XDG_RUNTIME_DIR` to it but doesn't create it (elsewhere logind does) |
-| `ly` | the login screen on tty1. mango is the only session offered (ly's built-in "shell" and "xinitrc" entries are turned off; tty2 has a console login if you want a plain shell), and you are the default user. Starts after `seatd`, `run-user` and `pam-helpers` |
+| `ly` | the login screen on tty1. mango is the only session offered (ly's built-in "shell" and "xinitrc" entries are turned off; tty2 has a console login if you want a plain shell), and you are the default user. Starts after `seatd`, `run-user`, `pam-helpers`, and `sound-cards` too when the host has the [`sound`](#sound) mixin, so a session never starts PipeWire before the cards are visible to it |
 | `keyring-wrapper` | links `gnome-keyring-daemon` into `/run/wrappers/bin`, where nixpkgs' gnome-keyring starts it over D-Bus. NixOS puts a capability wrapper there; a plain link just means the keyring can't keep secrets out of swap, which is zram here, so in RAM anyway |
 | `backlight` | gives `_video` write access to `/sys/class/backlight/*/brightness`, so the brightness keys and `brightnessctl` work. Elsewhere this is a udev rule. It waits up to ten seconds, because the GPU driver may create the backlight a little after boot |
 
