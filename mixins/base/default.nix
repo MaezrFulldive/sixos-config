@@ -93,6 +93,14 @@ in
       # https certificates, for git, curl, nix ...
       export SSL_CERT_FILE=${ca-file}
       export NIX_SSL_CERT_FILE=${ca-file}
+      # What <nixpkgs> means, for `nix-shell -p fastfetch` and `nix-build
+      # '<nixpkgs>' -A ...`.  There are no nix-channels here (nothing runs
+      # `nix-channel --update`), so without this Nix has an empty search
+      # path and any <nixpkgs> fails: "file 'nixpkgs' was not found in the
+      # Nix search path".  It is the same nixpkgs the desktop is built from
+      # (pins.json, updated weekly), so an ad-hoc shell reuses what the
+      # system already has instead of downloading another tree.
+      export NIX_PATH=nixpkgs=${sources.nixpkgs-desktop-path}
       export EDITOR=vim PAGER=less
       export LANG=${locale-env.LANG} LOCALE_ARCHIVE_2_27=${locale-env.LOCALE_ARCHIVE_2_27}
     '';
