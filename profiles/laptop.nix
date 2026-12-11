@@ -6,7 +6,7 @@
 profiles.common ++ (with mixins; [
   sound          # let PipeWire see the sound cards (not in common: a server has none)
   desktop        # ly + mango, sound, notifications (mako), Iosevka, screenshots ...
-  firefox        # with DRM for streaming
+  # firefox        # with DRM for streaming
   qutebrowser    # with mpv + yt-dlp, GStreamer, spell checking and pdf.js
   apps           # KeePassXC, Discord
   syncthing      # file sync, as you; http://127.0.0.1:8384
