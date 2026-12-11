@@ -109,6 +109,12 @@ in
     "etc/nix/nix.conf" = pkgs.writeText "nix.conf" ''
       build-users-group = _nixbld
       ssl-cert-file = ${ca-file}
+      # What <nixpkgs> means.  /etc/profile exports NIX_PATH too, but only
+      # login shells read it: a terminal started by the compositor runs a
+      # non-login shell, and there `nix-shell -p fastfetch` still failed
+      # with "file 'nixpkgs' was not found in the Nix search path".  Set
+      # here it holds for every shell, every script, and for root.
+      nix-path = nixpkgs=${sources.nixpkgs-desktop-path}
     '';
     # /etc/sixos belongs to you (the sixos-config-owner target below), so
     # git refuses to read it as *root* ("dubious ownership") -- which
@@ -236,9 +242,17 @@ in
     up = pkgs.writeScript "etc-ssl-up" ''
       #!${pkgs.runtimeShell}
       for d in ssl nix gitconfig nsswitch.conf; do
-        if [ ! -e /etc/$d ] && [ ! -L /etc/$d ]; then
-          ${pkgs.busybox}/bin/ln -s /run/current-system/etc/$d /etc/$d || true
+        want=/run/current-system/etc/$d
+        if [ -L /etc/$d ]; then
+          # A link already: replace it only if it points somewhere else.
+          # /etc/nix pointed at a misspelled /run/curent-system, so nix.conf
+          # was never read; the old test skipped any existing link forever.
+          [ "$(${pkgs.busybox}/bin/readlink /etc/$d)" = "$want" ] ||
+            ${pkgs.busybox}/bin/ln -sfn "$want" /etc/$d || true
+        elif [ ! -e /etc/$d ]; then
+          ${pkgs.busybox}/bin/ln -s "$want" /etc/$d || true
         fi
+        # A real file or directory at /etc/$d is left alone.
       done
       true
     '';
