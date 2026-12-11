@@ -92,7 +92,8 @@ desktop-pkgs.writeShellScriptBin "sixos-rebuild" ''
   fi
 
   echo "building hosts.$host.configuration from $config"
-  # no ./result link: /etc/sixos belongs to root.  The boot and system
+  # no ./result link: it would be left behind in the git clone it builds
+  # from (/etc/sixos, or whatever --config names).  The boot and system
   # profiles keep the result from being garbage collected.
   system=$(nix-build "$config" -A "hosts.$host.configuration" --no-out-link)
   echo "$system"
