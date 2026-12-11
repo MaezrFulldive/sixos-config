@@ -39,6 +39,7 @@ Each is a file (or a directory with a `default.nix`) in
 | [`boot-uefi`](../mixins/boot-uefi.nix) | GRUB (UEFI) on the `ESP` partition, the root on the `sixos` partition, the kernel and firmware: the disk layout the installer makes | `root-disk-modules`, `console` |
 | [`network`](../mixins/network.nix) | NetworkManager (`nmtui`), wpa_supplicant, the D-Bus system bus | `networkmanager-settings` |
 | [`rescue-tools`](../mixins/rescue-tools.nix) | git, curl, ssh, rsync, w3m, tmux, disk tools ... enough to repair the machine from its own console | |
+| [`sound`](../mixins/sound.nix) | tells libudev that the sound cards are ready, which is all PipeWire needs to find them (there is no udevd to do it); the programs come with `desktop` | `ignored-sound-cards` |
 | [`desktop`](../mixins/desktop/default.nix) | ly on tty1 starting mango, with foot, rofi, sound, notifications (mako), Iosevka as the monospace font, screenshots, clipboard history, portals, the keyring ([`session.nix`](../mixins/desktop/session.nix)) | `session-commands`, `ly-settings` |
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
