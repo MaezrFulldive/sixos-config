@@ -1,0 +1,518 @@
+# Every mixin, in detail
+
+One section per mixin: what it sets up, every setting it reads and its
+default, the targets (services) it starts, the files it puts in `/etc`, and
+what it needs from the other mixins.
+
+What a host file is, how to write a mixin of your own, and what the profiles
+are: [mixins.md](mixins.md). This page is the reference for the ones that are
+[already here](../mixins).
+
+## Every setting
+
+All of them are optional except `username`, and they all go in the
+`settings` of a host file ([`hosts/slave1.nix`](../hosts/slave1.nix)).
+
+| setting | read by | default | what it is |
+| --- | --- | --- | --- |
+| `username` | `base`, `desktop`, `dotfiles`, `syncthing`, `fingerprint` | **required** | your user name; the account it makes, and who the desktop logs in |
+| `uid` | `base`, `desktop` | `1000` | your user id (and `/run/user/<uid>`) |
+| `packages` | `base` | `pkgs: [ ]` | more programs: `pkgs: with pkgs; [ bat yazi ]` |
+| `locale` | `base`, `desktop` | `"en_US.UTF-8"` | `LANG`; the only locale built into the system |
+| `root-disk-modules` | `boot-uefi` | `[ "nvme" ]` | kernel modules the initrd loads to find the root disk; SATA: `[ "ahci" "sd_mod" ]` |
+| `console` | `boot-uefi` | `tty2` with `desktop`, else `tty1` | where kernel messages and the rescue `login:` go: `{ device = "tty2"; }` |
+| `networkmanager-settings` | `network` | `{ }` | extra `NetworkManager.conf`, e.g. `{ main.dns = "none"; }` |
+| `session-commands` | `desktop` | `[ ]` | programs started with your session, stopped with it: `[ "waybar" ]` |
+| `ly-settings` | `desktop`, `dotfiles` | `{ }` | extra `/etc/ly/config.ini`; wins over the `dotfiles` look |
+| `dotfiles` | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | which programs' files each user gets: `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
+| `fingerprint-driver` | `fingerprint` | `"stock"` | `"stock"` or `"validity"` (see [below](#fingerprint)) |
+| `septabee-archive` | `art` | the build in [`septabee.nix`](../mixins/art/septabee.nix) | a newer Septabee: `{ name = "septabee_linux_B_T34.7z"; sha256 = "..."; }` |
+
+The defaults of the three that several mixins share (`uid`, `packages`,
+`session-commands`) are in [`lib/make-host.nix`](../lib/make-host.nix); the
+rest are read with `or` by the one mixin that uses them.
+
+There is no type checking. A setting no mixin reads is simply ignored, so a
+typo is silent — unlike a misspelled *attribute* of a host file (only
+`settings` and `mixins` are allowed), which is an error.
+
+## Every target
+
+Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
+`/var/log/<name>/` call it ([configuring.md](configuring.md#services)).
+
+| mixin | targets |
+| --- | --- |
+| `base` | `chrony` `zram` `pam-helpers` `etc-ssl` `nix-daemon` (and it **removes** sixos's default `sshd`) |
+| `boot-uefi` | `esp-modules` |
+| `network` | `dbus` `wpa-supplicant` `networkmanager` (and it **removes** sixos's default `dnscache`) |
+| `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` |
+| `dotfiles` | `dotfiles` (and it changes `ly`) |
+| `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
+| `syncthing` | `syncthing` |
+| `sshd` | `sshd` |
+| `rescue-tools`, `firefox`, `qutebrowser`, `apps`, `dev`, `art` | none: programs only |
+
+## Order
+
+Mixins are applied in the order of the host's list and the last write wins
+([mixins.md](mixins.md#order)), so a mixin that *changes* what another one
+made has to come after it:
+
+| mixin | after | because |
+| --- | --- | --- |
+| `base` | nothing — **it is first** | it creates `pkgs` and `sw`, which every other mixin appends to |
+| `dotfiles` | `desktop` | it changes `targets.ly`'s settings (the login screen's look) |
+| `fingerprint` | `network` | it adds fprintd and polkit to `targets.dbus`, which `network` creates |
+| `fingerprint` | `desktop` | it replaces `/etc/pam.d/ly` with one that accepts a finger |
+
+Nothing else has an order constraint. In particular `has-mixin` looks at the
+whole list, not at what came before, so `firefox`, `qutebrowser` and
+`desktop` can be in any order: `desktop` sees the browser either way.
+
+The profiles already satisfy all of this, and a host file adds its own
+mixins after the profile, which is the right end.
+
+---
+
+## `base`
+
+[`mixins/base/default.nix`](../mixins/base/default.nix) ·
+**first in every host's list**
+
+What makes the machine a machine. Nothing else works without it: it is what
+creates `pkgs` and `sw`.
+
+**Package sets.** `pkgs` is the nixpkgs sixos is pinned to, with sixos's
+overlays — the base system (busybox, s6, doas, nix, bash) comes from it.
+One package is taken from an unpatched nixpkgs instead:
+`busybox-sandbox-shell`, which Nix embeds as its build sandbox's `/bin/sh`.
+With sixos's patched busybox in there, every `nix` would have to be
+recompiled; with the stock one it comes from `cache.nixos.org`.
+
+**`sw`** is the `buildEnv` that becomes `/run/current-system/sw`, i.e.
+`$PATH`. It holds `vim less iproute2 wget procps` (from `desktop-pkgs`,
+*before* busybox, so they win over busybox's smaller versions of the same
+commands), then `busybox s6 s6-rc doas nix bashInteractive`, `sixos-rebuild`,
+`chrony` (for `chronyc tracking`), and your `packages`. Collisions are
+ignored, first path wins. Other mixins add to it with
+`sw.__input.paths.__append`.
+
+**Files in `/etc`** (as links into `/run/current-system/etc`, so they change
+with the system):
+
+| file | what it is |
+| --- | --- |
+| `pam.d/doas` | passwords from `/etc/shadow` (`pam_unix`) |
+| `pam.d/other` | `pam_deny`: anything without a PAM file of its own is refused |
+| `profile` | `PATH` (`/run/six/bin` first — that's where the setuid `doas` is), `XDG_DATA_DIRS`, `SSL_CERT_FILE`, `EDITOR=vim`, `PAGER=less`, `LANG` |
+| `nix/nix.conf` | `build-users-group = _nixbld` (sixos's group, not Nix's default) and the certificates, for Nix run as root |
+| `gitconfig` | `safe.directory = /etc/sixos`, so git reads it as any user |
+| `nsswitch.conf` | where users, groups and host names come from. glibc copes without it, but leaves `errno` set, which `s6-setuidgid` takes for an error ("unable to get supplementary groups") |
+| `ssl/certs/...`, `ssl/cert.pem` | Mozilla's certificate list. Without it git, curl and nix can't use https |
+
+**Users.** Root and you, both with `hashed-password = "x"` (the real hashes
+are in `/etc/shadow`, written by the installer). You get
+`/home/<username>`, bash, and the groups `wheel _video _input _audio`.
+`doas-conf` is `permit nopass root` and `permit :wheel` — members of wheel
+type their password (sixos's own default is `nopass` for wheel).
+
+**Targets.**
+
+| target | what it does |
+| --- | --- |
+| `chrony` | keeps the clock right from `pool.ntp.org`, steps it when off by more than a second (after a suspend), syncs the hardware clock. A wrong clock makes every https certificate look expired, so browsers, git, curl and nix all fail. Its pid file and socket go to `/run/chrony`, not nixpkgs' `/var/run/chrony`, which doesn't exist here |
+| `zram` | compressed swap in RAM, 50% of it |
+| `pam-helpers` | installs the setuid `unix_chkpwd` at `/run/wrappers/bin`, where nixpkgs' PAM looks for it. Without it `doas` rejects every password |
+| `etc-ssl` | links `/etc/ssl`, `/etc/nix`, `/etc/gitconfig` and `/etc/nsswitch.conf` into the current system, for systems installed before those existed |
+| `nix-daemon` | the builder for `nix-build` run as a user. It runs **the system's Nix**, not sixos's default 2.3, which can't build today's nixpkgs (it crashes with "unexpected end-of-file") — which only shows when something isn't in the binary cache |
+
+It also **removes** the `sshd` target sixos starts by default; the
+[`sshd`](#sshd) mixin is what turns it back on.
+
+**The locale** ([`base/locale.nix`](../mixins/base/locale.nix)) builds a
+locale archive with that one locale in it and sets `LANG` and
+`LOCALE_ARCHIVE_2_27`, which is where nixpkgs' glibc looks (any glibc since
+2.27, so both package sets' programs find it). Without `LANG` everything
+runs in the `C` locale.
+
+## `boot-uefi`
+
+[`mixins/boot-uefi.nix`](../mixins/boot-uefi.nix)
+
+Booting the disk layout sixos-laptop's installer makes: GRUB (UEFI) on the
+FAT partition labelled `ESP`, the root filesystem on the ext4 partition
+labelled `sixos`.
+
+The kernel and firmware come prebuilt from `desktop-pkgs`, so there is
+nothing to compile. The firmware is the zstd-compressed copy NixOS itself
+uses (0.9 GB instead of 2 GB; the kernel decompresses it), which is in the
+binary cache because the NixOS ISOs contain it.
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `root-disk-modules` | `[ "nvme" ]` | what the initrd loads so the root disk appears. The installer detects it; SATA wants `[ "ahci" "sd_mod" ]` |
+| `console` | `tty2` with `desktop`, else `tty1` | where kernel messages and the rescue `login:` prompt go |
+
+The console asks for a user name and password (`console-autologin = false`),
+it does not hand out a root shell. With the desktop it moves to tty2,
+leaving tty1 to ly — so tty2 is where you go when the desktop is broken.
+
+It also turns off sixos's initrd LVM (the root here is a plain partition,
+and the base nixpkgs' static `lvm2` has no `dmsetup.static`), marks the
+system as GRUB-booted so `deploy` and `nextboot` copy the kernel to
+`LABEL=ESP`, and starts one target, `esp-modules`, which loads `vfat` and
+its two codepage modules at boot: `nextboot` mounts the ESP with busybox
+`mount`, which only tries filesystems the kernel already has, so without
+this the mount fails with "Invalid argument".
+
+More kernel parameters go in an inline mixin:
+
+```nix
+  { boot.kernel.params.__append = [ "mem_sleep_default=deep" ]; }
+```
+
+## `network`
+
+[`mixins/network.nix`](../mixins/network.nix)
+
+NetworkManager for Wi-Fi and wired networks, DHCP and `/etc/resolv.conf`:
+`nmtui` (a text UI), `nmcli`, `wpa_cli`, `iw`.
+
+It runs three targets — `dbus` (the D-Bus **system** bus),
+`wpa-supplicant` (after `dbus`) and `networkmanager` (after both) — from
+[`modules/db/dbus-system`](../modules/db/dbus-system),
+[`modules/wp/wpa-supplicant`](../modules/wp/wpa-supplicant) and
+[`modules/ne/networkmanager`](../modules/ne/networkmanager).
+
+This is the mixin that creates the **system bus**, which is why
+[`fingerprint`](#fingerprint) needs it (and says so, with an assertion).
+Anything else that needs the bus adds itself the same way:
+
+```nix
+  targets.dbus.__input.packages.__append = [ desktop-pkgs.something ];
+```
+
+It also **removes** sixos's local DNS cache (`dnscache`): NetworkManager
+writes each network's DNS servers to `/etc/resolv.conf` instead.
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `networkmanager-settings` | `{ }` | extra `NetworkManager.conf` settings, e.g. `{ main.dns = "none"; }` |
+
+## `rescue-tools`
+
+[`mixins/rescue-tools.nix`](../mixins/rescue-tools.nix)
+
+Enough to repair or reinstall the machine from its own console, with no
+second computer. No settings, no services, just programs: `git curl openssh
+rsync`, `nano htop tmux file tree jq ripgrep ncdu lsof`, `w3m` (a text web
+browser, for captive portals and docs), the disk and boot tools
+(`util-linux e2fsprogs dosfstools gptfdisk parted efibootmgr`), `pciutils`
+and `usbutils` (`lspci`, `lsusb`), and `unzip zip xz zstd`.
+
+`vim`, `less` and `wget` come with [`base`](#base); `nmtui` with
+[`network`](#network).
+
+## `desktop`
+
+[`mixins/desktop/default.nix`](../mixins/desktop/default.nix) ·
+[`session.nix`](../mixins/desktop/session.nix)
+
+The [ly](https://codeberg.org/fairyglade/ly) login screen on tty1, which
+starts the [mango](https://github.com/DreamMaoMao/mangowc) Wayland
+compositor with everything mango's default config expects. Without this
+mixin a machine boots to a text login.
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `session-commands` | `[ ]` | programs started when you log in and killed when mango exits: `[ "waybar" ]` ([services.md](services.md#programs-that-run-with-your-session)) |
+| `ly-settings` | `{ }` | extra `/etc/ly/config.ini` ([`res/config.ini`](https://codeberg.org/fairyglade/ly) lists them all) |
+
+**The session.** There is no systemd and no logind, so nothing would give
+you a session bus or user services. `mango-session` does it instead: it
+exports the session environment, runs `dbus-run-session`, starts sound and
+your `session-commands` in the background, then becomes mango — and kills
+them all when mango exits. ly runs it because the mixin rewrites the
+`Exec=` of mango's `.desktop` file from `mango` to `mango-session`.
+
+Two things the environment settles: `XDG_CONFIG_DIRS` points at
+`sw/etc/xdg`, which is where the files saying *which portal does what* live,
+and `NIXOS_OZONE_WL=1`, which makes nixpkgs' Electron programs (Discord)
+run on Wayland rather than X11.
+
+mango itself is wrapped with `LD_LIBRARY_PATH` pointing at `libudev-zero`.
+sixos has no udevd (it uses mdevd), and nixpkgs' libinput and wlroots are
+linked against systemd's libudev, which only reports devices udevd has
+processed — so mango would find no keyboard and no mouse. `libudev-zero` is
+a drop-in replacement for exactly that; overriding the RUNPATH at run time
+means nothing has to be rebuilt.
+
+**Sound** is PipeWire: `pipewire`, then (once its socket exists)
+`wireplumber` and `pipewire-pulse`. `wpctl status` lists the devices. It is
+always started, it is not a `session-command`.
+
+**What's in the session:** `foot` (terminal, Alt+Return), `rofi`
+(launcher, Alt+Space), mesa, the portals (`xdg-desktop-portal` with the
+`-wlr` and `-gtk` backends), `mako` and `libnotify` (notifications — the
+first `notify-send` starts mako, it needs no entry anywhere), `cliphist`
+and `wl-clip-persist`, `gnome-keyring` with `gcr_4` and `libsecret`,
+`grim slurp wayfreeze satty` (screenshots), `wl-clipboard`, `brightnessctl`,
+`xdg-utils`, `wev` (shows key events, for writing bindings), and the Adwaita
+and hicolor icon themes. The portals, the keyring and mako are started on
+demand over D-Bus, not at boot.
+
+**Keys and `/etc/mango`.** `/etc/mango/config.conf` is mango's own default
+config with one line added at the end, `source=/etc/mango/sixos.conf`, and
+that file adds what mango's defaults don't have:
+
+| key | does |
+| --- | --- |
+| `Print` | freeze the screen, select an area, annotate it in satty; saved to `~/Pictures/Screenshots`, Ctrl+C copies |
+| `Shift+Print` | the whole screen, straight to the clipboard |
+| `Super+V` | pick an older clipboard entry (cliphist through rofi) |
+| volume, mute, mic mute, brightness | `wpctl` and `brightnessctl` |
+
+Plus three `exec-once` lines: `dbus-update-activation-environment` (so the
+portals, which start later, can find the compositor), `wl-clip-persist` (the
+clipboard survives closing the program you copied from) and the two
+`wl-paste --watch cliphist store` watchers. If you copy the config to
+`~/.config/mango/`, keep the `source=` line and all of this keeps working
+and keeps updating.
+
+**Fonts:** DejaVu, Noto with colour emoji, Iosevka, and the Nerd Fonts
+symbols-only font for icons next to any font. A `fontconfig` alias makes
+Iosevka the `monospace` font, which is what foot and every editor asks for.
+
+**The browser.** Firefox if the host has the [`firefox`](#firefox) mixin,
+else qutebrowser if it has [`qutebrowser`](#qutebrowser): that sets
+`$BROWSER` and writes a `mimeapps.list` for http, https, html and pdf (with
+qutebrowser, video and audio go to mpv).
+
+**Targets.**
+
+| target | what it does |
+| --- | --- |
+| `seatd` | seat management, so mango can use the GPU and input devices without being root. Members of `_video` may take the seat |
+| `run-user` | creates `/run/user/<uid>`, mode 0700, owned by you. ly sets `XDG_RUNTIME_DIR` to it but doesn't create it (elsewhere logind does) |
+| `ly` | the login screen on tty1. mango is the only session offered (ly's built-in "shell" and "xinitrc" entries are turned off; tty2 has a console login if you want a plain shell), and you are the default user. Starts after `seatd`, `run-user` and `pam-helpers` |
+| `keyring-wrapper` | links `gnome-keyring-daemon` into `/run/wrappers/bin`, where nixpkgs' gnome-keyring starts it over D-Bus. NixOS puts a capability wrapper there; a plain link just means the keyring can't keep secrets out of swap, which is zram here, so in RAM anyway |
+| `backlight` | gives `_video` write access to `/sys/class/backlight/*/brightness`, so the brightness keys and `brightnessctl` work. Elsewhere this is a udev rule. It waits up to ten seconds, because the GPU driver may create the backlight a little after boot |
+
+## `firefox`
+
+[`mixins/firefox.nix`](../mixins/firefox.nix) · needs `desktop`
+
+Firefox, and the default browser whenever the host has this mixin. It plays
+DRM-protected streams (Netflix, Spotify, Disney+): the first such site asks
+to enable DRM and Firefox fetches Google's Widevine itself.
+
+## `qutebrowser`
+
+[`mixins/qutebrowser.nix`](../mixins/qutebrowser.nix) · needs `desktop`
+
+A keyboard-driven browser, and the default one if there is no Firefox. It
+cannot play DRM-protected streams.
+
+It comes wrapped with the en-US dictionary (turn it on with
+`:set spellcheck.languages '["en-US"]'`) and alongside `mpv` and `yt-dlp`
+for videos (`;v` on a link, or `:spawn mpv {url}`), the GStreamer plugin
+sets, `hunspell` with its en-US dictionary for other programs, and
+`nss.tools` (`certutil`, for importing certificates). The PDF viewer and ad
+blocker are already part of nixpkgs' qutebrowser.
+
+## `apps`
+
+[`mixins/apps.nix`](../mixins/apps.nix)
+
+KeePassXC (passwords) and Discord. Discord isn't free software, so it is
+listed as allowed in [`lib/sources.nix`](../lib/sources.nix); it runs on
+Wayland through the `NIXOS_OZONE_WL` that [`desktop`](#desktop) sets.
+
+## `dotfiles`
+
+[`mixins/dotfiles.nix`](../mixins/dotfiles.nix) · after `desktop`
+
+Your own configuration files, from [`dotfiles/`](../dotfiles), on every
+machine. Each `dotfiles/<program>` becomes
+`/run/current-system/etc/dotfiles/<program>`, and `~/.config/<program>` a
+link to it — so they change with every `sixos-rebuild switch`, and roll back
+with it too.
+
+There are four: `helix` (also root's, for `doas hx`), `foot` (the terminal),
+`mango` (the compositor, which `source=`s `/etc/mango/sixos.conf`) and
+`mako` (notifications).
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
+| `ly-settings` | `{ }` | still wins over the ly look below |
+
+To change one: edit it in `dotfiles/` and `sixos-rebuild switch`. The links
+are read-only, so a program that writes its own configuration (KeePassXC,
+Syncthing) does not belong in here.
+
+A real file or directory already at `~/.config/<program>` is moved aside to
+`~/.config/<program>.before-dotfiles` once, never deleted. A user with no
+home directory yet is skipped. Naming a program that has no directory in
+`dotfiles/` is an evaluation error, not a silent miss.
+
+It adds one program, `awww`, which is what mango's `exec-once` starts for
+wallpapers (`awww img FILE`).
+
+**The ly look.** If the host also has [`desktop`](#desktop), this mixin
+fills in ly's appearance — the colour-mixing animation, the big clock, the
+`vi_mode`, the box title — by overriding `targets.ly`'s settings. It only
+fills in: anything in the host's own `ly-settings` wins. This is why
+`dotfiles` has to come *after* `desktop` in the list.
+
+## `syncthing`
+
+[`mixins/syncthing.nix`](../mixins/syncthing.nix)
+
+Syncthing keeps folders in sync between your machines (and your phone),
+directly, with no server in between. It runs as you, from boot
+([`modules/sy/syncthing`](../modules/sy/syncthing)); set it up at
+<http://127.0.0.1:8384>. The command line is `syncthing cli ...`.
+
+Reads `username` — that's who it runs as.
+
+## `dev`
+
+[`mixins/dev.nix`](../mixins/dev.nix)
+
+Programming: Helix with the language servers for Rust and C, both
+toolchains, debuggers, and Claude Code.
+
+| program | note |
+| --- | --- |
+| `hx` | Helix; `hx --health rust` and `hx --health c` show what it found |
+| `cargo`, `rustc`, `clippy`, `rustfmt` | from nixpkgs — rustup's downloaded toolchains don't run here, there is no `/lib64/ld-linux.so` |
+| `rust-analyzer` | wrapped with `RUST_SRC_PATH`, since nixpkgs' rustc has no `rust-src` component |
+| `taplo` | the TOML language server, for `Cargo.toml` |
+| `cc`, `make`, `cmake`, `pkg-config` | gcc, which is also the linker cargo uses |
+| `clangd`, `clang-format`, `clang-tidy`, `bear` | `bear -- make` writes the `compile_commands.json` clangd wants |
+| `gdb`, `lldb` | Helix's `:debug-start` uses `lldb-dap` |
+| `claude` | Claude Code |
+| `lazygit`, `python3`, `ruff`, `stylua`, `love` | what `dotfiles/helix`'s keys and formatters run |
+
+Libraries for C, or for Rust crates that link against C, are deliberately
+not installed system-wide, as usual with Nix. Use a shell that has them:
+`nix-shell -p openssl pkg-config`.
+
+## `art`
+
+[`mixins/art/default.nix`](../mixins/art/default.nix) ·
+[`septabee.nix`](../mixins/art/septabee.nix)
+
+Krita (painting), GIMP (images), Blender (3D) and Septabee.
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `septabee-archive` | the build named in `septabee.nix` | a newer one: `{ name = "septabee_linux_B_T34.7z"; sha256 = "..."; }`, the hash from `nix-hash --type sha256 --flat --base32 FILE` |
+
+Septabee isn't downloadable and this repository is public, so the archive
+isn't in it. Add your copy to the Nix store once, on the machine:
+
+```sh
+nix-store --add-fixed sha256 septabee_linux_B_T33.7z
+sixos-rebuild switch
+```
+
+Until then the rest of the system still builds, evaluation prints a warning,
+and `septabee` is a stub that says exactly this.
+
+It runs in a `buildFHSEnv` — a private namespace that looks like an ordinary
+Linux system — because Septabee unpacks helper programs into
+`~/.cache/septabee` and runs them, and they expect
+`/lib64/ld-linux-x86-64.so.2` and libraries in `/usr/lib`.
+
+mango has no drawing-tablet support yet: a pen works as a mouse at best,
+without pressure.
+
+## `fingerprint`
+
+[`mixins/fingerprint.nix`](../mixins/fingerprint.nix) ·
+after `network` and `desktop`
+
+Logging in with a finger at ly: leave the password empty, press Enter, touch
+the reader within ten seconds. Typing the password still works as it did.
+
+Enroll a finger first — as you, no `doas` needed:
+
+```sh
+fprintd-enroll             # the right index finger; -f left-thumb ...
+fprintd-verify             # try it
+fprintd-list $USER         # which fingers are enrolled
+```
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `fingerprint-driver` | `"stock"` | `"stock"`: nixpkgs' libfprint, for [the readers it supports](https://fprint.freedesktop.org/supported-devices.html). `"validity"`: libfprint with the validity/VCSFW driver, for the ThinkPad X280 (`06cb:009a`) and other Synaptics/Validity readers stock libfprint lacks ([thinkpadx280-fprintd](https://github.com/MaezrFulldive/thinkpadx280-fprintd), pinned in `pins.json`) |
+
+Any other value is an evaluation error, and so is using this mixin without
+[`network`](#network), which it asserts: fprintd and polkit talk over the
+D-Bus **system** bus, which `network` creates. It adds both of them to that
+target, and starts `polkit` (after `dbus`) and `fprintd` (after both) from
+[`modules/po/polkit`](../modules/po/polkit) and
+[`modules/fp/fprintd`](../modules/fp/fprintd).
+
+Two things it has to work around:
+
+- **polkit.** The default fprintd rules only let someone "at the machine"
+  enroll, and polkit can't tell who that is without logind. So the mixin
+  ships a rule allowing *your* user to enroll and verify without a password.
+  Enrolling for somebody else still needs root (`doas fprintd-enroll <user>`).
+  It also creates the `polkituser` account, uid 59001, because nixpkgs
+  builds polkitd to drop to that user, and site users here must have uids
+  between 1000 and 59999.
+- **PAM.** With [`desktop`](#desktop) it replaces `/etc/pam.d/ly`: the
+  password first (`pam_unix`, `sufficient`, no delay), then the fingerprint
+  (`pam_fprintd`, `sufficient`, `timeout=10`), then deny. That's the
+  empty-password-then-touch flow — and the reason this mixin must come after
+  `desktop`, which writes the plain `/etc/pam.d/ly`.
+
+## `sshd`
+
+[`mixins/sshd.nix`](../mixins/sshd.nix)
+
+sshd with `PasswordAuthentication no` — keys only, never passwords. Another
+machine logs in as root with the key given to the installer's `--ssh-key`
+(in `/root/.ssh/authorized_keys`) and pushes updates
+([multiple-machines.md](multiple-machines.md#pushing-updates-from-one-machine-to-another)).
+
+[`base`](#base) removes the `sshd` sixos starts by default, so this mixin is
+what turns it on — a machine without it has no sshd at all.
+
+It is the one mixin that adds something to compile: sixos's sshd service
+builds its own openssh.
+
+---
+
+## Adding to a mixin, or leaving it out
+
+Nothing here is a switch to flip. To get a machine that differs from one of
+these, either leave the mixin out of the host's list and write what you want
+in an inline mixin, or list it and override the part you don't want *after*
+it, in the same list:
+
+```nix
+  mixins = profiles.laptop ++ [
+    # zram: 25% of RAM instead of base's 50%
+    ({ host, ... }: {
+      targets.zram.__assign = host.services.zram { size-percent = 25; };
+    })
+    # and no Syncthing on this one, even though the laptop profile has it
+    { targets = t: builtins.removeAttrs t [ "syncthing" ]; }
+  ];
+```
+
+Programs are harder to take back than targets: `sw` is one `buildEnv`, and
+removing something from it means filtering its `paths`
+(`sw.__input.paths = ps: builtins.filter f ps;`) and recognising the right
+derivation in that list. Leaving the mixin out and appending the parts you
+do want with `sw.__input.paths.__append` is usually the shorter way.
+
+[Writing a mixin of your own](mixins.md#writing-a-mixin) · [what a target
+is](sixos-for-nixos-users.md#services-and-targets) · [the infusion
+sugars](sixos-for-nixos-users.md#infusions-instead-of-modules)
