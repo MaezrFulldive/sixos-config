@@ -5,3 +5,6 @@ __pycache__/
 # editor swap and backup files
 *.swp
 *~
+
+# Claude Code's per-directory state, if you run it in here
+/.claude/

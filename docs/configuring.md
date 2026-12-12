@@ -207,6 +207,19 @@ A service that crashes is restarted automatically (about once a second). A
 service that *fails to start* is reported once and left alone; s6-rc has no
 "failed" state to look at later, so check the log.
 
+If a service on the D-Bus system bus restart-loops with **"Failed to get
+name"** or **"Lost the name"** (fprintd, polkitd), the *running* bus is
+missing its policy. A program may only own its bus name if a file from its
+own `share/dbus-1/system.d` is loaded, and the bus reads those once, at
+startup. Adding the service puts the file in the new bus configuration, but
+the bus already running is still on the old one, so the name is denied and
+s6 keeps restarting the loser -- thousands of times an hour, which buries
+every other message in its log. Restart the bus, or reboot:
+
+```sh
+doas s6-svc -r /run/service/dbus     # NetworkManager reconnects by itself
+```
+
 To add services, see [services.md](services.md).
 
 ## Users and passwords

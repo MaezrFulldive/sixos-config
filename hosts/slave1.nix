@@ -13,6 +13,11 @@
     # the X280's reader (06cb:009a) needs the validity driver
     fingerprint-driver = "validity";
 
+    # TEMPORARY, while working out why verifying fails: the driver logs
+    # every step to /var/log/fprintd/current.  Take this line out again
+    # afterwards -- it writes megabytes per attempt.
+    fingerprint-debug = true;
+
     # More programs, from nixpkgs (search on https://search.nixos.org/packages).
     # (Helix and Claude Code come with the dev mixin; programs that aren't
     # free software must be listed in lib/sources.nix.)

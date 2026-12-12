@@ -253,10 +253,15 @@ in
       #!${pkgs.runtimeShell}
       d=/etc/sixos
       [ -d "$d" ] || exit 0
-      # the whole clone, .git included; skipped once it is already yours
-      if [ "$(${pkgs.busybox}/bin/stat -c %u "$d")" != "${toString uid}" ]; then
-        ${pkgs.busybox}/bin/chown -R ${toString uid}:${toString uid} "$d"
-      fi
+      # Unconditional, and the whole clone: testing only the top directory
+      # missed the case this is really for.  `doas git ...` in there (an old
+      # habit -- docs/configuring.md says not to) leaves root-owned
+      # directories under .git/objects, and git then can't write an object
+      # whose hash lands in one of them: "insufficient permission for adding
+      # an object to repository database".  The top directory stays yours
+      # throughout, so a check on it would skip the repair.  A few hundred
+      # files, so doing it every boot costs nothing.
+      ${pkgs.busybox}/bin/chown -R ${toString uid}:${toString uid} "$d"
       true
     '';
     passthru.after = [ host.targets.mounts."" ];

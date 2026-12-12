@@ -19,6 +19,11 @@
 #                        Synaptics/Validity readers that stock libfprint
 #                        lacks (github.com/MaezrFulldive/thinkpadx280-fprintd,
 #                        pinned in pins.json)
+#   fingerprint-debug    true: fprintd and the driver log every step to
+#                        /var/log/fprintd/current (which data file was
+#                        loaded, what the sensor answered, why a match
+#                        failed).  Megabytes per attempt; for working out
+#                        why verifying fails.
 { lib, sources, name, settings, host, pkgs, desktop-pkgs, has-mixin, ... }:
 
 let
@@ -89,6 +94,7 @@ assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin ne
   targets.fprintd.__assign = host.services.fprintd {
     package = fprintd;
     after = [ host.targets.dbus host.targets.polkit ];
+    debug = settings.fingerprint-debug or false;
   };
 }
 // lib.optionalAttrs (has-mixin "desktop") {
