@@ -25,7 +25,7 @@
 #                      which is the point on a laptop used away from home.
 #                      "linux": smaller, but it downloads the rest the first
 #                      time you run it.
-{ name, settings, sources, desktop-pkgs, ... }:
+{ name, settings, sources, host, pkgs, desktop-pkgs, ... }:
 
 let
   variant = settings.septabee-variant or "linux-offline";
@@ -36,6 +36,8 @@ let
     if variant == "linux-offline" then septabee-nix.septabee
     else if variant == "linux" then septabee-nix.septabee-online
     else throw "hosts/${name}.nix: septabee-variant = \"${variant}\": it's \"linux-offline\" or \"linux\"";
+
+  septabee-bin = "${septabee.unwrapped}/lib/septabee/septabee";
 in
 {
   sw.__input.paths.__append = (with desktop-pkgs; [
@@ -43,4 +45,21 @@ in
     gimp
     blender
   ]) ++ [ septabee ];
+
+  # Septabee asks for realtime thread priority for low-latency audio, which
+  # the kernel only grants to a binary carrying cap_sys_nice and
+  # cap_sys_resource (or to root). File capabilities live in an xattr, not
+  # in the file's content, so they're outside what Nix hashes -- setting
+  # them on the store path itself doesn't touch the store's integrity, and
+  # there's no need to copy the binary elsewhere first (contrast
+  # pam-helpers in mixins/base, which copies because nixpkgs' PAM hardcodes
+  # /run/wrappers/bin). ${septabee-bin} is a new store path -- so a new
+  # xattr-less file -- every time Septabee is rebuilt, hence doing this
+  # every boot rather than once.
+  targets.septabee-caps.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "septabee-caps-up" ''
+      #!${pkgs.runtimeShell}
+      ${pkgs.libcap}/bin/setcap cap_sys_nice,cap_sys_resource=ep ${septabee-bin} || true
+    '';
+  };
 }
