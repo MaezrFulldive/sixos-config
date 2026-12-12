@@ -69,7 +69,8 @@ let
   '';
 
   # ly: the password first (as before); if it's empty or wrong, the
-  # fingerprint.  (ly allows an empty password by default.)
+  # fingerprint.  (Submitting an empty one needs ly's allow_empty_password,
+  # which this mixin turns back on -- see below.)
   pam-ly = pkgs.writeText "pam-ly" ''
     auth     sufficient ${p.linux-pam}/lib/security/pam_unix.so nodelay
     auth     sufficient ${fprintd}/lib/security/pam_fprintd.so timeout=10
@@ -107,4 +108,20 @@ assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin ne
 }
 // lib.optionalAttrs (has-mixin "desktop") {
   extra-configuration-links."etc/pam.d/ly".__assign = pam-ly;
+
+  # Let ly submit an empty password, which is what reaches the fingerprint
+  # at all.  ly's own default allows it, but the ly-dm service turns it off
+  # (patches/sixos/0004), and with it off pressing Enter on an empty field
+  # does nothing whatsoever: ly never calls PAM, so pam_fprintd never runs
+  # and the reader never lights up.
+  #
+  # It does not weaken the password.  An empty one is still handed to
+  # pam_unix first (pam-ly above), which rejects it -- no `nullok`, and both
+  # accounts have a real hash in /etc/shadow -- and only then does
+  # pam_fprintd get its turn.  Nothing is authorised by the empty password
+  # itself; it is only how you tell ly "I'll use the reader".
+  #
+  # `// s` so a host that sets allow_empty_password in its own ly-settings
+  # still wins.
+  targets.ly.__input.settings = s: { allow_empty_password = true; } // s;
 }
