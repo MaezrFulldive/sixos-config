@@ -1,5 +1,5 @@
 # The desktop: the ly login screen on tty1, which starts the mango Wayland
-# compositor, with what mango's defaults expect: foot, rofi, sound
+# compositor, with what mango's defaults expect: foot, the menu, sound
 # (PipeWire), notifications (mako), screenshots, clipboard history, portals,
 # a keyring (./session.nix).  Without it a machine boots to a text login on
 # tty1.
@@ -9,6 +9,13 @@
 #
 # Fonts: DejaVu, Noto (with emoji) and Iosevka, which is the `monospace`
 # font (foot's, and every other terminal's and editor's that asks for it).
+#
+# The menu is instantmenu, and ./menu has the launcher, the emoji and
+# kaomoji pickers, the clipboard history, the KeePassXC passwords, the
+# window switcher, the saved window layouts, the lock/log out/power off menu
+# and the power profiles, all of them one program each and all of them in
+# `sixos-menu` (Super+A).  `menu-laptop = false;` leaves out the part only a
+# laptop wants.
 #
 # mango (0.16.1, ./packages.nix) takes touches and a drawing tablet's pen,
 # and four fingers on the touchpad switch workspaces.  What makes a *touch-
@@ -25,11 +32,35 @@
 #                      (docs/services.md; sound is always started)
 #   ly-settings        extra settings for /etc/ly/config.ini, see
 #                      https://codeberg.org/fairyglade/ly (res/config.ini)
-{ lib, settings, host, pkgs, desktop-pkgs, has-mixin, ... }:
+#   menu-laptop        the menu utilities only a laptop wants -- the power
+#                      profiles, and the target that lets you change them
+#                      without being root.  true by default; set it to false
+#                      on a machine with no battery (./menu).
+#   menu-idle          when the screen locks and when the screens turn off,
+#                      in minutes: { lock = 10; screen-off = 12; }; 0 turns
+#                      one of them off, both 0 turns the whole thing off
+#   menu-keepassxc-database
+#                      which .kdbx `sixos-pass` opens (default: the first
+#                      one under your home directory)
+{ lib, name, settings, host, pkgs, desktop-pkgs, has-mixin, ... }:
 
 let
   username = settings.username;
   uid = toString settings.uid;
+
+  idle-defaults = { lock = 10; screen-off = 12; };
+  idle = idle-defaults // (settings.menu-idle or { });
+  idle-unknown = lib.subtractLists (lib.attrNames idle-defaults) (lib.attrNames idle);
+
+  menu = import ./menu {
+    inherit lib;
+    p = desktop-pkgs;
+    inherit (import ./packages.nix { inherit lib; p = desktop-pkgs; }) instantmenu mangowc;
+    laptop = settings.menu-laptop or true;
+    inherit idle;
+    keepassxc = has-mixin "apps";
+    keepassxc-database = settings.menu-keepassxc-database or null;
+  };
 
   session = import ./session.nix {
     inherit lib desktop-pkgs uid;
@@ -41,13 +72,23 @@ let
     touchscreen = has-mixin "touchscreen";
   };
 in
-{
-  sw.__input.paths.__append = session.packages;
+assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attribute(s) ${toString idle-unknown}; it has ${toString (lib.attrNames idle-defaults)}";
+[{
+  sw.__input.paths.__append = session.packages ++ menu.packages;
+
+  # Power off, reboot and suspend from the menu, which need root
+  # (mixins/desktop/menu, sixos-power-do).  The base mixin's `permit :wheel`
+  # comes first and still asks for a password for everything else.
+  doas-conf.__append = menu.doas-rules;
 
   extra-configuration-links = {
     "etc/pam.d/ly".__assign = pkgs.writeText "pam-ly" (import ../base/pam-unix.nix desktop-pkgs.linux-pam);
+    # the screen locker checks your password the same way doas and ly do
+    # (it needs the pam-helpers target's unix_chkpwd too, from the base mixin)
+    "etc/pam.d/swaylock".__assign = pkgs.writeText "pam-swaylock" (import ../base/pam-unix.nix desktop-pkgs.linux-pam);
     "etc/mango/config.conf".__assign = session.mango-config;
     "etc/mango/sixos.conf".__assign = session.sixos-conf;
+    "etc/mango/menu.conf".__assign = menu.menu-conf;
     "etc/fonts/fonts.conf".__assign = desktop-pkgs.makeFontsConf {
       fontDirectories = with desktop-pkgs; [
         dejavu_fonts noto-fonts noto-fonts-color-emoji iosevka
@@ -141,3 +182,27 @@ in
     passthru.after = [ host.targets.global.coldplug ];
   };
 }
+
+# The power profiles (mixins/desktop/menu, sixos-power-profile): the same
+# idea as the backlight above, for the three files that say how hard the CPU
+# may work.  Without this they belong to root and changing a profile would
+# need doas every time; with it `sixos-power-profile` is just three writes.
+#
+# Only on a host that wants the laptop utilities (`menu-laptop`): a machine
+# that never runs on a battery has nothing to switch between.
+(lib.optionalAttrs (settings.menu-laptop or true) {
+  targets.power-profile.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "power-profile-up" ''
+      #!${pkgs.runtimeShell}
+      for f in /sys/firmware/acpi/platform_profile \
+               /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor \
+               /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+        [ -e "$f" ] || continue
+        ${pkgs.busybox}/bin/chgrp _video "$f" && ${pkgs.busybox}/bin/chmod g+w "$f"
+      done
+      true
+    '';
+    passthru.after = [ host.targets.global.coldplug ];
+  };
+})
+]

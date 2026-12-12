@@ -1,0 +1,109 @@
+# The kaomoji `sixos-emoji kaomoji` offers, as `name<TAB>kaomoji`.  Add a
+# line and `sixos-rebuild switch`; ./kaomoji-items.awk turns the file into
+# menu items at build time, and the name is what a search matches.
+#
+# Lines starting with # are comments; the separator is a real tab.
+shrug	¯\_(ツ)_/¯
+table flip	(╯°□°）╯︵ ┻━┻
+table back	┬─┬ ノ( ゜-゜ノ)
+double table flip	┻━┻ ︵ヽ(`Д´)ノ︵ ┻━┻
+lenny	( ͡° ͜ʖ ͡°)
+lenny wide	( ͡°( ͡° ͜ʖ( ͡° ͜ʖ ͡°)ʖ ͡°) ͡°)
+happy	(◕‿◕)
+very happy	(ᵔᴥᵔ)
+smile	(＾▽＾)
+grin	(≖ᴗ≖✿)
+wink	(^_-)
+blush	(´∀｀)♡
+love	(♥ω♥*)
+heart	(つ≧▽≦)つ
+hug	(づ｡◕‿‿◕｡)づ
+kiss	( ˘ ³˘)♥
+sad	(╥﹏╥)
+crying	(個_個)
+sob	｡ﬞ(ᵒ̴̶̷᷄⌓ᵒ̴̶̷᷅)ﬞ｡
+disappointed	(ノ_<。)
+angry	(╬ Ò﹏Ó)
+rage	(ノಠ益ಠ)ノ彡┻━┻
+annoyed	(¬_¬)
+unamused	(・_・ヘ)
+flat	(￣ー￣)
+confused	(・・ ) ?
+what	(⊙＿⊙)
+surprised	(ﾟoﾟ)
+shocked	(⊙_⊙;)
+scared	(ﾉ۞⌂۞)ﾉ
+cool	(⌐■_■)
+smug	(￫ܫ￩)
+sunglasses	(•_•) ( •_•)>⌐■-■ (⌐■_■)
+thinking	(￢_￢)
+sleepy	(－ω－) zzZ
+sleeping	(－_－) zzZ
+tired	(´-﹏-`；)
+dead	(✖╭╮✖)
+sick	(⇀‸↼‶)
+sweat	(￣﹏￣；)
+nervous	(・・；)
+sorry	(シ_ _)シ
+bow	m(_ _)m
+please	(つ✧ω✧)つ
+beg	(´･ω･`)つ
+thanks	(´∀｀)ﾉ
+wave	(^_^)/
+hello	(•ω•)ノ
+bye	(＾－＾)ノ~~
+salute	(￣^￣)ゞ
+ok	(・∀・)b
+thumbs up	d(-_^)
+yes	(｀・ω・´)ゝ
+no	(￢_￢)ノ
+done	(＾ｰ^)ノ
+good luck	(๑•̀ㅂ•́)ง✧
+fight	(ง •̀_•́)ง
+strong	ᕙ(⇀‸↼‶)ᕗ
+flex	ᕦ(ò_óˇ)ᕤ
+run	☆ ─=≡Σ((( つ•̀ω•́)つ
+dance	(ノ^_^)ノ
+party	(ノ・o・)ノ ✧*。
+cheers	( ^_^)o自自o(^_^ )
+music	(〜￣△￣)〜
+cat	(=^･ω･^=)
+cat happy	(^･o･^)ﾉ
+bear	ʕ•ᴥ•ʔ
+bear hug	ʕっ•ᴥ•ʔっ
+pig	(＾• ω •＾)
+fish	\(°^°)/
+bird	(・Θ・)
+rabbit	(=｀ω´=)
+dog	(❍ᴥ❍ʋ)
+magic	(ﬁ◕‿◕)ﬂ
+sparkle	✧･ﬞﬞ:*✧･ﬞ*
+star	☆*:.｡. o(≧▽≦)o .｡.:*☆
+fire	(╬ ಠ益ಠ) 🔥
+gun	(╭ರ_•́)
+sword	(ง'̀-'̀)ง≡ЖЖ
+hacker	(•_•) ( •_•)⌐■-■
+typing	(╯°□°)╯ ⌨
+computer	(・o・) ▭
+eat	(´･ω･`)旦~
+coffee	( ￫ ‸ ￩ )☕
+drink	(* ^ ω ^)旦
+sleep now	(－‸ლ)
+give up	╮(╯_╰)╭
+whatever	┐('～`;)┌
+idk	¯\(°_o)/¯
+done with this	( ͡° ʖ̯ ͡°)
+sigh	(´Д｀)
+facepalm	(－‸ლ)
+peek	(ﾟﾋﾟ)
+hide	|⌒ʘ‿‿ʘ⌒|
+look	(☞ﾟヮﾟ)☞
+point	☜(ﾟヮﾟ☜)
+this	(☞ ͡° ͜ʖ ͡°)☞
+disapprove	ಠ_ಠ
+disapprove both	ಠ╭╮ಠ
+suspicious	(¬‿¬)
+evil	(╬▔皿▔)╯
+devil	(͠≖ ͜ʖ͠≖)
+zen	(ー_ー)
+meditate	(－ω－)ノ

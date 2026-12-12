@@ -6,8 +6,9 @@
 #     bus, sound (PipeWire), an ssh-agent, `session-commands`, then mango
 #   - /etc/mango/config.conf is mango's default config plus one line,
 #     `source=/etc/mango/sixos.conf`, which adds the clipboard, screenshot and
-#     media keys (sixos-conf below), and, on a host with the touchscreen
-#     mixin, one more `source=` line for its /etc/mango/touchscreen.conf.
+#     media keys (sixos-conf below), one more `source=` line for
+#     /etc/mango/menu.conf (the menu's keys, mixins/desktop/menu), and, on a
+#     host with the touchscreen mixin, one for /etc/mango/touchscreen.conf.
 #     Keep that line if you copy the config to ~/.config/mango/, and all of
 #     this keeps working and updating.
 #   - portals (screen sharing, screenshots, file pickers, secrets), the
@@ -179,10 +180,17 @@ let
     exec-once=dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
     # keep the clipboard when the program it was copied from closes ...
     exec-once=wl-clip-persist --clipboard regular
-    # ... and remember it: Super+V picks an older entry
+    # ... and remember it: `sixos-clipboard` (Super+V, in menu.conf below)
+    # picks an older entry
     exec-once=wl-paste --type text --watch cliphist store
     exec-once=wl-paste --type image --watch cliphist store
-    bind=SUPER,v,spawn_shell,cliphist list | rofi -dmenu -p clipboard | cliphist decode | wl-copy
+
+    # The menu and everything made of it -- the launcher, emoji, passwords,
+    # the window layouts, lock/log out/power off, the power profiles -- with
+    # their keys.  The file is mixins/desktop/menu's; this line is how your
+    # own ~/.config/mango/config.conf reaches it too, since that `source=`s
+    # this file (and a bind of yours after that line still wins).
+    source=/etc/mango/menu.conf
 
     # Print: select an area and annotate it; Shift+Print: the whole screen,
     # to the clipboard
@@ -214,9 +222,15 @@ let
     source=/etc/mango/touchscreen.conf
   '');
 
+  # mango's own default config, with the two places that name rofi pointed
+  # at the menu we have instead (its `source=` line at the end could only
+  # add a second Alt+Space, and mango would then run both), and our line.
   mango-config = p.runCommand "mango-config.conf" { } ''
-    cat ${pk.mangowc.src}/assets/config.conf > $out
-    printf '\n# clipboard, screenshots, media keys (sixos-config: mixins/desktop)\nsource=/etc/mango/sixos.conf\n' >> $out
+    sed -e 's|^bind=Alt,space,spawn,rofi -show drun$|bind=Alt,space,spawn,sixos-launcher|' \
+        -e 's|layer_name:rofi$|layer_name:instantmenu|' \
+        ${pk.mangowc.src}/assets/config.conf > $out
+    grep -q 'spawn,sixos-launcher' $out    # upstream renamed the bind
+    printf '\n# clipboard, screenshots, media keys, the menu (sixos-config: mixins/desktop)\nsource=/etc/mango/sixos.conf\n' >> $out
   '';
 
   # sw/etc/xdg: which portal implements what, and default applications
@@ -258,7 +272,6 @@ in
     sixos-screenshot
   ] ++ (with p; [
     foot                    # terminal   (Alt+Return)
-    rofi                    # launcher   (Alt+Space)
     mesa                    # GPU drivers
     xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
     pipewire wireplumber    # sound; `wpctl status` shows the devices
