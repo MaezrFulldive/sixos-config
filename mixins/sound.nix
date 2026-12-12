@@ -1,0 +1,84 @@
+# Sound: the one thing PipeWire needs that sixos doesn't provide.
+#
+# PipeWire looks for sound cards through libudev, and skips every card that
+# doesn't carry a `SOUND_INITIALIZED` property (`get_card_nr` in
+# spa/plugins/alsa/alsa-udev.c).  On other distributions udev's own rule
+# sets it once the card's subdevices exist (78-sound-card.rules); sixos has
+# mdevd and no udevd, so nothing ever sets it, every card is skipped, and
+# `wpctl status` lists no Audio Devices at all -- only a "Dummy Output"
+# sink, which plays into nothing.  That is what makes sound silent here,
+# not a missing driver or a permission: /dev/snd is already there and
+# already readable by `_audio` (mixins/base).
+#
+# libudev-zero, which the rest of the desktop uses to enumerate devices
+# (docs/services.md), is no help for this: it lists only devices that have
+# a device node, and an ALSA *card* has none -- its subdevices do.  With it
+# PipeWire sees no cards either.
+#
+# libudev reads a device's properties from the udev database as well as
+# from sysfs, so writing the property there is the whole fix.  PipeWire,
+# WirePlumber and pipewire-pulse then behave exactly as they do on NixOS:
+# real sinks and sources, the card's profiles (speakers, headphones,
+# HDMI), its routes, and its hardware mixer (so the volume keys move the
+# card's own volume, not a software one).
+#
+# The programs themselves come with the desktop mixin, which also starts
+# them with your session (mixins/desktop/session.nix); this mixin is the
+# system-level half, and belongs on any machine with a sound card.
+#
+# A card plugged in *during* a session still isn't picked up: PipeWire
+# would need a udev hotplug event for it, and mdevd's rebroadcast isn't
+# one (it is the kernel's own format, for libudev-zero).  Log out and back
+# in and the new card is there.
+#
+# Settings (hosts/<name>.nix):
+#   ignored-sound-cards   cards to keep out of the sound graph, named as
+#                         /proc/asound/<card>/id does (`cat
+#                         /proc/asound/cards` lists them).  The PC speaker
+#                         ("pcsp") is ignored by default: it is a real ALSA
+#                         card, and without this it turns up as a second
+#                         sink that beeps.
+{ lib, settings, host, pkgs, ... }:
+
+let
+  ignored = settings.ignored-sound-cards or [ "pcsp" ];
+  bb = "${pkgs.busybox}/bin";
+in
+{
+  # Tell libudev that the sound cards are ready, so PipeWire will use them.
+  targets.sound-cards.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "sound-cards-up" ''
+      #!${pkgs.runtimeShell}
+      # mdevd loads the sound drivers during coldplug, and a card can
+      # appear a moment after that finishes (as the backlight does).
+      for _ in $(${bb}/seq 100); do
+        [ -e /sys/class/sound ] && [ -n "$(${bb}/ls /sys/class/sound | ${bb}/grep '^card')" ] && break
+        ${bb}/sleep 0.1
+      done
+
+      ${bb}/mkdir -p /run/udev/data
+
+      for dir in /sys/class/sound/card*; do
+        [ -d "$dir" ] || continue
+        card=''${dir##*/}                        # card0, card1 ...
+        id=$(${bb}/cat "$dir/id" 2>/dev/null)
+
+        skip=
+        ${lib.optionalString (ignored != [ ]) ''for i in ${lib.escapeShellArgs ignored}; do [ "$id" = "$i" ] && skip=yes; done''}
+
+        # A device with no device node -- which is what a card is -- is
+        # "+<subsystem>:<name>" in the database.
+        if [ -n "$skip" ]; then
+          # ACP_IGNORE is PipeWire's own "leave this card alone"
+          printf 'I:1\nE:ACP_IGNORE=1\n' > "/run/udev/data/+sound:$card"
+        else
+          printf 'I:1\nE:SOUND_INITIALIZED=1\n' > "/run/udev/data/+sound:$card"
+        fi
+      done
+
+      # a oneshot must never fail (docs/services.md)
+      true
+    '';
+    passthru.after = [ host.targets.global.coldplug ];
+  };
+}

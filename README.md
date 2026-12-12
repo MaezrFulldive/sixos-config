@@ -52,7 +52,7 @@ A host:
 On a machine:
 
 ```sh
-doas vim /etc/sixos/hosts/slave1.nix     # change something
+vim /etc/sixos/hosts/slave1.nix          # change something
 sixos-rebuild switch                     # build it, switch to it, boot it from now on
 sixos-rebuild switch --update            # git pull first: new pins, changes from other machines
 ```
@@ -64,7 +64,8 @@ nix-build -A hosts.slave1.configuration
 ```
 
 The [docs](docs/README.md) cover the rest: [configuring a machine](docs/configuring.md),
-[hosts and mixins](docs/mixins.md), [several machines](docs/multiple-machines.md),
+[hosts and mixins](docs/mixins.md) (and [every mixin in
+detail](docs/mixins-reference.md)), [several machines](docs/multiple-machines.md),
 [services without systemd](docs/services.md), and
 [sixos for NixOS users](docs/sixos-for-nixos-users.md).
 
@@ -116,6 +117,10 @@ pinned:
 5. `0005`: downloads `mdev-like-a-boss` from a mirror. Its original GitHub
    repository was deleted, which breaks every sixos build; the hash pins the
    exact same contents.
+6. `0006`: `activate` starts the services a configuration adds. Upstream
+   only runs `s6-rc-update`, which converts the live database -- restarting
+   what changed and stopping what is gone -- but never starts a new service,
+   so adding one to a machine did nothing until its next boot.
 
 ## License
 

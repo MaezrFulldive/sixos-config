@@ -93,6 +93,14 @@ in
       # https certificates, for git, curl, nix ...
       export SSL_CERT_FILE=${ca-file}
       export NIX_SSL_CERT_FILE=${ca-file}
+      # What <nixpkgs> means, for `nix-shell -p fastfetch` and `nix-build
+      # '<nixpkgs>' -A ...`.  There are no nix-channels here (nothing runs
+      # `nix-channel --update`), so without this Nix has an empty search
+      # path and any <nixpkgs> fails: "file 'nixpkgs' was not found in the
+      # Nix search path".  It is the same nixpkgs the desktop is built from
+      # (pins.json, updated weekly), so an ad-hoc shell reuses what the
+      # system already has instead of downloading another tree.
+      export NIX_PATH=nixpkgs=/run/current-system/etc/nixpkgs
       export EDITOR=vim PAGER=less
       export LANG=${locale-env.LANG} LOCALE_ARCHIVE_2_27=${locale-env.LOCALE_ARCHIVE_2_27}
     '';
@@ -101,9 +109,16 @@ in
     "etc/nix/nix.conf" = pkgs.writeText "nix.conf" ''
       build-users-group = _nixbld
       ssl-cert-file = ${ca-file}
+      # What <nixpkgs> means.  /etc/profile exports NIX_PATH too, but only
+      # login shells read it: a terminal started by the compositor runs a
+      # non-login shell, and there `nix-shell -p fastfetch` still failed
+      # with "file 'nixpkgs' was not found in the Nix search path".  Set
+      # here it holds for every shell, every script, and for root.
+      nix-path = nixpkgs=/run/current-system/etc/nixpkgs
     '';
-    # /etc/sixos belongs to root; git may still read it as any user
-    # (`git log`, `git diff`, `git status`)
+    # /etc/sixos belongs to you (the sixos-config-owner target below), so
+    # git refuses to read it as *root* ("dubious ownership") -- which
+    # `doas git -C /etc/sixos ...` and anything root runs there would hit.
     "etc/gitconfig" = pkgs.writeText "gitconfig" ''
       [safe]
       	directory = /etc/sixos
@@ -121,6 +136,10 @@ in
       protocols: files
       services:  files
     '';
+    # <nixpkgs> for `nix-shell -p ...`, under a name that does not change
+    # when pins.json does, so nothing has to be re-exported after an update:
+    # the link stays, its content follows each switch.
+    "etc/nixpkgs" = sources.nixpkgs-desktop-path;
     "etc/ssl/certs/ca-certificates.crt" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     "etc/ssl/certs/ca-bundle.crt" = "${desktop-pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     # where nixpkgs' git/curl look when SSL_CERT_FILE isn't set (e.g. with doas)
@@ -192,19 +211,60 @@ in
     '';
   };
 
+  # /etc/sixos (the clone of sixos-config this machine is built from) belongs
+  # to you, not to root.  Then editing the configuration and every git
+  # command there -- `pull`, `commit`, `push` -- works as your user, with
+  # your own SSH key and ssh-agent.  As root (`doas git pull`) none of that
+  # is in reach: doas clears the environment and sets HOME=/root, so ssh
+  # finds neither ~/.ssh/id_* nor $SSH_AUTH_SOCK, which is why pulling used
+  # to need `doas env SSH_AUTH_SOCK=$SSH_AUTH_SOCK git pull`.
+  #
+  # Changing the system still takes doas (`sixos-rebuild` asks for it); this
+  # only decides who may edit the files it builds from.  That is you, who is
+  # in wheel and can become root with doas anyway.
+  targets.sixos-config-owner.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "sixos-config-owner-up" ''
+      #!${pkgs.runtimeShell}
+      d=/etc/sixos
+      [ -d "$d" ] || exit 0
+      # the whole clone, .git included; skipped once it is already yours
+      if [ "$(${pkgs.busybox}/bin/stat -c %u "$d")" != "${toString uid}" ]; then
+        ${pkgs.busybox}/bin/chown -R ${toString uid}:${toString uid} "$d"
+      fi
+      true
+    '';
+    passthru.after = [ host.targets.mounts."" ];
+  };
+
   # /etc/ssl -> /run/current-system/etc/ssl, for programs that look for
   # certificates there rather than in $SSL_CERT_FILE (e.g. anything run with
   # doas, which clears the environment), /etc/nix (nix.conf),
   # /etc/gitconfig and /etc/nsswitch.conf (above).
-  # Systems installed before these existed get the links when this starts
-  # (at boot, or when `deploy` switches to a system that has it).
+  # Systems installed before these existed get the links when this starts.
+  # That is at boot only: s6-rc never re-runs a oneshot that is already up,
+  # so `switch` alone does not repair a link that is already wrong (/etc/nix
+  # survived two switches pointing at a misspelled /run/curent-system).  To
+  # fix one without rebooting, either re-run this oneshot
+  #   doas s6-rc -d change etc-ssl && doas s6-rc -u change etc-ssl
+  # or just replace the link
+  #   doas ln -sfn /run/current-system/etc/nix /etc/nix
+  # The links themselves never need updating: each points into
+  # /run/current-system, so its content follows every switch.
   targets.etc-ssl.__assign = host.six.mkOneshot {
     up = pkgs.writeScript "etc-ssl-up" ''
       #!${pkgs.runtimeShell}
       for d in ssl nix gitconfig nsswitch.conf; do
-        if [ ! -e /etc/$d ] && [ ! -L /etc/$d ]; then
-          ${pkgs.busybox}/bin/ln -s /run/current-system/etc/$d /etc/$d || true
+        want=/run/current-system/etc/$d
+        if [ -L /etc/$d ]; then
+          # A link already: replace it only if it points somewhere else.
+          # /etc/nix pointed at a misspelled /run/curent-system, so nix.conf
+          # was never read; the old test skipped any existing link forever.
+          [ "$(${pkgs.busybox}/bin/readlink /etc/$d)" = "$want" ] ||
+            ${pkgs.busybox}/bin/ln -sfn "$want" /etc/$d || true
+        elif [ ! -e /etc/$d ]; then
+          ${pkgs.busybox}/bin/ln -s "$want" /etc/$d || true
         fi
+        # A real file or directory at /etc/$d is left alone.
       done
       true
     '';

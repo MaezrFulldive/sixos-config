@@ -3,7 +3,7 @@
 #
 # What is set up, and where:
 #   - mango-session (below) runs the session: environment, a D-Bus session
-#     bus, sound (PipeWire), `session-commands`, then mango
+#     bus, sound (PipeWire), an ssh-agent, `session-commands`, then mango
 #   - /etc/mango/config.conf is mango's default config plus one line,
 #     `source=/etc/mango/sixos.conf`, which adds the clipboard, screenshot and
 #     media keys (sixos-conf below).  Keep that line if you copy the config to
@@ -16,6 +16,7 @@
 , desktop-pkgs
 , ca-file            # the https certificates
 , locale-env         # LANG and the locale data (../base/locale.nix)
+, uid                # your user id, for the ssh-agent's socket in /run/user
 , session-commands   # the host's extra session programs
 , firefox            # the host uses the firefox mixin (the default browser then)
 , qutebrowser        # the host uses the qutebrowser mixin
@@ -48,13 +49,20 @@ let
     EDITOR = "vim";
     TERMINAL = "foot";                      # for launchers starting terminal programs
     NIXOS_OZONE_WL = "1";                   # nixpkgs' Electron programs (Discord ...) run on Wayland, not X11
+    SSH_AUTH_SOCK = ssh-auth-sock;          # the session's ssh-agent (below)
   } // locale-env // lib.optionalAttrs (browser != null) {
     BROWSER = browser.command;
   };
 
   # PipeWire, then (once its socket exists) the session manager and the
   # PulseAudio server; all three stop when the session ends.
+  #
+  # PipeWire finds the sound cards in the udev database the sound mixin
+  # writes (mixins/sound.nix), and only the real libudev reads that, so
+  # keep libudev-zero out of the way: mango's wrapper puts it first for
+  # everything *it* starts, which would leave the session silent.
   sixos-audio = p.writeShellScript "sixos-audio" ''
+    unset LD_LIBRARY_PATH
     trap 'kill $(jobs -p) 2>/dev/null' EXIT TERM INT
     ${p.pipewire}/bin/pipewire &
     for _ in $(seq 50); do
@@ -64,6 +72,36 @@ let
     ${p.wireplumber}/bin/wireplumber &
     ${p.pipewire}/bin/pipewire-pulse &
     wait
+  '';
+
+  # One ssh-agent for the whole session, on a socket whose path never
+  # changes, so every terminal, editor and git finds the same one -- no
+  # `eval "$(ssh-agent -s)"` in each shell, each one leaving another agent
+  # behind, and no SSH_AUTH_SOCK to pass around by hand.  It is started when
+  # you log in and killed when mango exits.  (/run/user/<uid> is made by the
+  # run-user target in ./default.nix.)
+  ssh-auth-sock = "/run/user/${uid}/ssh-agent";
+
+  sixos-ssh-agent = p.writeShellScript "sixos-ssh-agent" ''
+    rm -f "$SSH_AUTH_SOCK"
+    ${p.openssh}/bin/ssh-agent -D -a "$SSH_AUTH_SOCK" &
+    agent=$!
+    for _ in $(seq 50); do
+      [ -S "$SSH_AUTH_SOCK" ] && break
+      sleep 0.1
+    done
+    # Load the keys that need no passphrase.  ssh-add would ask for one, on
+    # a terminal it hasn't got, so it is told there is no askpass program
+    # and given no stdin: a key with a passphrase is left out, and whatever
+    # first needs it asks for it (`ssh-add ~/.ssh/<key>` puts it in the
+    # agent for the rest of the session).
+    for key in "$HOME"/.ssh/id_*; do
+      case "$key" in *.pub | *-cert.pub) continue ;; esac
+      [ -f "$key" ] || continue
+      SSH_ASKPASS_REQUIRE=never ${p.openssh}/bin/ssh-add "$key" \
+        </dev/null >/dev/null 2>&1 || true
+    done
+    wait $agent
   '';
 
   # ly starts the session's `Exec=` command, which is changed from `mango` to
@@ -78,6 +116,7 @@ let
         --config-file=${dbus}/share/dbus-1/session.conf -- "$0" "$@"
     fi
     ${sixos-audio} &
+    ${sixos-ssh-agent} &
     ${lib.concatMapStrings (cmd: "${cmd} &\n") session-commands}
     @out@/bin/mango "$@"
     status=$?
