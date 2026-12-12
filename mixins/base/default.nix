@@ -104,6 +104,18 @@ in
   # once; /etc/profile is linked automatically on first boot.
   extra-configuration-links.__assign = {
     "etc/pam.d/doas" = pkgs.writeText "pam-doas" (pam-unix pkgs.linux-pam);
+
+    # Every PAM stack here ends in `session required pam_limits.so
+    # conf=/run/current-system/etc/security/limits.conf`, and pam_limits
+    # fails a session outright when a conf= it was handed explicitly isn't
+    # there -- which `required` turns into "nobody can log in".  So the
+    # file exists on every host, whether or not anything has limits to set.
+    # The mixin that does -- sound, for realtime audio -- assigns this same
+    # key and replaces it.
+    "etc/security/limits.conf" = pkgs.writeText "limits-default" ''
+      # No rlimit changes on this host.  mixins/sound.nix replaces this
+      # file when the machine has a sound card.
+    '';
     # anything without its own file is denied
     "etc/pam.d/other" = pkgs.writeText "pam-other" ''
       auth     required ${pkgs.linux-pam}/lib/security/pam_deny.so

@@ -118,6 +118,7 @@ with the system):
 | --- | --- |
 | `pam.d/doas` | passwords from `/etc/shadow` (`pam_unix`) |
 | `pam.d/other` | `pam_deny`: anything without a PAM file of its own is refused |
+| `security/limits.conf` | empty here. Every PAM stack ends in `pam_limits` with an explicit `conf=` pointing at this path, and a `conf=` file that isn't there fails the session, so it exists on every host whether or not anything sets limits. [`sound`](#sound) replaces it with the realtime audio rlimits |
 | `profile` | `PATH` (`/run/six/bin` first — that's where the setuid `doas` is), `XDG_DATA_DIRS`, `SSL_CERT_FILE`, `EDITOR=vim`, `PAGER=less`, `LANG` |
 | `nix/nix.conf` | `build-users-group = _nixbld` (sixos's group, not Nix's default) and the certificates, for Nix run as root |
 | `gitconfig` | `safe.directory = /etc/sixos`, so git reads it as any user |
@@ -266,6 +267,36 @@ A card plugged in *during* a session still isn't picked up: PipeWire would
 want a udev hotplug event for it, and mdevd's rebroadcast is the kernel's
 own format (for libudev-zero), not that. Log out and back in and the new
 card is there.
+
+**Realtime audio.** This mixin also writes
+`/run/current-system/etc/security/limits.conf`, which raises `rtprio` to 95
+and `memlock` to unlimited for the `_audio` group. A low-latency audio
+thread (PipeWire's, JACK's, [Septabee](#art)'s) needs `SCHED_FIFO`, which
+the kernel grants to `CAP_SYS_NICE` *or* to a process whose `RLIMIT_RTPRIO`
+is non-zero, and it needs to `mlock()` its buffers past the 8 MiB default.
+Rlimits are what works here, rather than `setcap` on the program: they are
+inherited across `exec` and namespaces like any other process attribute, so
+they reach a program inside a `buildFHSEnv` sandbox, where file
+capabilities are dead (bubblewrap's user namespace costs it
+`PR_SET_NO_NEW_PRIVS`).
+
+`pam_limits` is what applies the file, at login, from every PAM stack here
+([`pam-unix.nix`](../mixins/base/pam-unix.nix),
+[`fingerprint`](#fingerprint)) — and it is passed the path explicitly with
+`conf=`, because today's nixpkgs builds PAM looking for its own
+`limits.conf` *inside the store*, where it finds nixpkgs' stock file with
+nothing in it. That reads as success and logs nothing, so the symptom is
+everything looking right and no limit being raised. It is a per-session
+thing either way: changing the file needs a fresh login, not a `switch`.
+Check with
+
+```
+grep -E 'realtime priority|locked memory' /proc/$$/limits
+```
+
+[`base`](#base) writes an empty `limits.conf` on hosts without this mixin,
+because `pam_limits` treats a `conf=` file that isn't there as a hard error
+and the stacks use `required`.
 
 ## `desktop`
 
@@ -861,9 +892,19 @@ Linux system — because Septabee unpacks helper programs into
 installs a `.desktop` entry, so Septabee is in the launcher (Alt+Space) and
 not only on `$PATH`.
 
-Septabee's setup screen checks for a **realtime thread priority** it can
-only get if your login session allows it; that is a property of the system,
-not of this package, and is not set up here yet.
+Septabee's setup screen checks for a **realtime thread priority**, which it
+can only get if your login session allows it. That is a property of the
+system, not of this package, and the [`sound`](#sound) mixin is what grants
+it: `rtprio` and `memlock` for the `_audio` group, raised on the session at
+login. `setcap` on Septabee's own binary — the obvious-looking fix — cannot
+work, because Septabee runs inside `buildFHSEnv`'s bubblewrap sandbox and an
+unprivileged `bwrap` makes its own user namespace, which costs it
+`PR_SET_NO_NEW_PRIVS` and makes file capabilities inert. So a machine with
+`art` but no `sound` gets no realtime priority. To check, in a fresh login:
+
+```
+grep 'realtime priority' /proc/$$/limits
+```
 
 mango 0.16 passes a drawing tablet's pen — pressure and tilt — to programs
 that speak the tablet protocol, which Krita does; it hasn't been tried here

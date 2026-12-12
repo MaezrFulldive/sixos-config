@@ -71,6 +71,9 @@ let
   # ly: the password first (as before); if it's empty or wrong, the
   # fingerprint.  (Submitting an empty one needs ly's allow_empty_password,
   # which this mixin turns back on -- see below.)
+  #
+  # The rest of the stack is what mixins/base/pam-unix.nix writes, and the
+  # two have to stay in step; read it for why pam_limits needs its `conf=`.
   pam-ly = pkgs.writeText "pam-ly" ''
     auth     sufficient ${p.linux-pam}/lib/security/pam_unix.so nodelay
     auth     sufficient ${fprintd}/lib/security/pam_fprintd.so timeout=10
@@ -78,7 +81,7 @@ let
     account  required   ${p.linux-pam}/lib/security/pam_unix.so
     password required   ${p.linux-pam}/lib/security/pam_unix.so sha512
     session  required   ${p.linux-pam}/lib/security/pam_unix.so
-    session  required   ${p.linux-pam}/lib/security/pam_limits.so
+    session  required   ${p.linux-pam}/lib/security/pam_limits.so conf=/run/current-system/etc/security/limits.conf
   '';
 in
 assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin needs the network mixin (for the D-Bus system bus)";

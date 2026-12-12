@@ -60,6 +60,18 @@ in
   # before Septabee or anything else is even launched, is what actually
   # reaches a sandboxed program. pam_limits.so (mixins/base/pam-unix.nix,
   # mixins/fingerprint.nix) is what applies this file at login.
+  #
+  # Writing this file is only half of it: pam_limits has to be pointed at
+  # it with `conf=`, because nixpkgs' PAM looks for limits.conf inside its
+  # own store path by default and finds nixpkgs' stock empty one there.
+  # That failure is completely silent -- an empty file is not an error --
+  # so the symptom is this mixin and the PAM stacks both looking correct
+  # while `ulimit -r` stays 0 and Septabee still can't take a realtime
+  # thread. Check with `grep 'realtime priority' /proc/$$/limits` in a
+  # fresh login, not by reading the config.
+  #
+  # This replaces the empty default mixins/base writes (which is there so
+  # that `required` + `conf=` can't lock a soundless host out).
   extra-configuration-links."etc/security/limits.conf".__assign = pkgs.writeText "limits-audio" ''
     @_audio   -  rtprio     95
     @_audio   -  memlock    unlimited
