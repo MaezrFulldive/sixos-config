@@ -211,8 +211,13 @@ desktop nixpkgs' Nix (2.34). So this is a one-line change.
   Snix's evaluator can't build. On nixpkgs alone it was 3.5–6× slower than
   Lix. Not ready.
 
-**instantMENU as the menu.** Time from starting a menu to it accepting
-Return, on a list of 5k commands, in a headless compositor:
+**instantMENU as the menu — done** (`mixins/desktop/menu`,
+[mixins-reference.md](mixins-reference.md#the-menu)): it is the launcher,
+the clipboard history and a dozen utilities besides, and rofi is gone. It is
+packaged in `mixins/desktop/packages.nix` rather than `site/overlay.nix`,
+next to mango, since nothing outside the desktop uses it. The Wayland
+backend is the one in use; it was never measured against rofi, which is now
+moot. The measurements that led here:
 
 | | vs tofi, default (~30 ms) | vs tofi with a font file path (~17 ms) |
 | --- | --- | --- |
@@ -226,9 +231,9 @@ Return, on a list of 5k commands, in a headless compositor:
   ~35 ms; plain `foot` adds ~12 ms over `footclient`.
 - Everything except tofi on large lists opens within about three frames at
   60 Hz, so this is a small win for daily use.
-- rofi, the current launcher, wasn't measured. Measure it before switching.
-- instantMENU (a Rust rewrite, Wayland and X11) isn't in nixpkgs: package it
-  in `site/overlay.nix` from its `Cargo.lock`.
+- instantMENU (a Rust rewrite, Wayland and X11) isn't in nixpkgs; it is
+  built here from the `v5.2.4` tag with `cargoHash`, which is upstream's own
+  flake derivation written out for a repository that pins by hash.
 
 ## Order
 
@@ -244,8 +249,7 @@ Return, on a list of 5k commands, in a headless compositor:
 6. **Live dotfiles and the generated layer**, then the graphical programs.
 
 Independent of the rest, and small: **Lix** whenever there's time (one
-change plus the VM test), then **instantMENU** once it has been measured
-against rofi.
+change plus the VM test).
 
 ## Open questions
 
