@@ -34,6 +34,10 @@ let
     config.allowUnfreePredicate = p: builtins.elem (p.pname or (builtins.parseDrvName p.name).name) [
       "claude-code"   # mixins/dev.nix
       "discord"       # mixins/apps.nix
+      # mixins/art: upstream publishes no license for Septabee, so
+      # septabee-nix marks it unfree (both the FHS wrapper and the archive)
+      "septabee"
+      "septabee-unwrapped"
     ];
     overlays = [ ];
   };
@@ -44,6 +48,15 @@ let
     name = "thinkpadx280-fprintd";
     url = "${pins.thinkpadx280-fprintd.url}/archive/${pins.thinkpadx280-fprintd.rev}.tar.gz";
     inherit (pins.thinkpadx280-fprintd) sha256;
+  };
+
+  # Septabee, packaged in its own repository: it downloads upstream's own
+  # prebuilt Linux build and checks it against the hash pinned there, so a
+  # new machine needs nothing put in its store by hand.  mixins/art/default.nix
+  septabee-nix = builtins.fetchTarball {
+    name = "septabee-nix";
+    url = "${pins.septabee-nix.url}/archive/${pins.septabee-nix.rev}.tar.gz";
+    inherit (pins.septabee-nix) sha256;
   };
 
   # Upstream sixos plus the patches in ../patches/sixos, applied in file-name
@@ -78,5 +91,5 @@ let
 in
 {
   inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file
-    thinkpadx280-fprintd;
+    thinkpadx280-fprintd septabee-nix;
 }

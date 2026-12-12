@@ -144,8 +144,10 @@ generation, so every edit needs a rebuild.
 - **Generated layer:** mixins add to `dotfiles-generated.<program>`, built
   into `/run/current-system/etc/dotfiles-generated/`. The live file includes
   it **as its last line**, so Nix wins and the generated part rolls back with
-  the system. For per-machine things: mango's monitors and touch (and mango
-  built without touch where there is none, by infusion), qutebrowser's zoom.
+  the system. For per-machine things: mango's monitors, qutebrowser's zoom.
+  (The touch settings are already per-machine, as the `touchscreen` mixin:
+  leave it out and nothing interprets a touch. mango itself keeps its touch
+  patch either way, so every host shares one build.)
   `/etc/mango/sixos.conf` moves there, and mango's `source=` line to the end.
 - **Checks:** the mixin fails the build if a program has a generated layer but
   its live file doesn't include it.

@@ -20,5 +20,11 @@
     "branch": "main",
     "rev": "9d8a7c8ee39ed2c94eac4cd098a5163885d31090",
     "sha256": "1z3n9hw5jgssjj4jwgj7jc693b2f4fxjnpllpfv1hw4na2lvpg3s"
+  },
+  "septabee-nix": {
+    "url": "https://github.com/MaezrFulldive/septabee-nix",
+    "branch": "main",
+    "rev": "4598ad0e908f199dd90b80d0078f252d92e43bfa",
+    "sha256": "0lqqrvb8d0xn33qci7v69wx8xx8b817060dkc736qvr4nbh6cg7q"
   }
 }

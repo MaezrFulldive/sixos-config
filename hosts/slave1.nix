@@ -1,6 +1,6 @@
-# slave1: the ThinkPad X280, for programming.  The file name ("slave1") is
-# the host name; `sixos-rebuild switch` on the machine builds this file
-# (docs/configuring.md).
+# slave1: the ThinkPad X280, for programming and for drawing on the go.  The
+# file name ("slave1") is the host name; `sixos-rebuild switch` on the
+# machine builds this file (docs/configuring.md).
 { mixins, profiles, ... }:
 
 {
@@ -10,13 +10,28 @@
     # kernel modules the initrd needs to find the root disk
     root-disk-modules = [ "nvme" ];
 
-    # the X280's reader (06cb:009a) needs the validity driver
+    # The X280's reader (06cb:009a) is the one stock libfprint doesn't know,
+    # so this host -- and only this host -- builds the validity driver.
+    # (The fingerprint mixin itself comes with profiles.laptop; falcon's
+    # reader is supported as it is and leaves this at "stock".)
     fingerprint-driver = "validity";
 
     # TEMPORARY, while working out why verifying fails: the driver logs
     # every step to /var/log/fprintd/current.  Take this line out again
     # afterwards -- it writes megabytes per attempt.
     fingerprint-debug = true;
+
+    # The on-screen keyboard, sized for this panel.  The screen is 1097
+    # logical pixels wide (1920 at the 1.75 scale mango gives it).  165
+    # either side leaves 767 for the keyboard, and its landscape layer is 13
+    # keys wide, so a key comes out 59 wide; 240 of height over 4 rows makes
+    # them 60 tall, near enough square.  Full width would be 84 by 75, the
+    # wide flat keys.
+    touchscreen-keyboard = {
+      side-margin = 165;
+      height = 240;
+      font = "Iosevka 18";
+    };
 
     # More programs, from nixpkgs (search on https://search.nixos.org/packages).
     # (Helix and Claude Code come with the dev mixin; programs that aren't
@@ -27,6 +42,10 @@
       # thunderbird
     ];
 
+    # Septabee is the "linux-offline" build, which needs no network of its
+    # own.  The smaller one, which downloads the rest on first run:
+    # septabee-variant = "linux";
+
     # Programs that run while you're logged in (docs/services.md).  (mako
     # needs no entry: the first notification starts it.)
     # session-commands = [ "waybar" ];
@@ -36,10 +55,11 @@
     # ly-settings = { animation = "matrix"; bigclock = "en"; };
   };
 
-  # What the machine is made of, in this order (docs/mixins.md)
+  # What the machine is made of, in this order (docs/mixins.md).  The desktop,
+  # the touchscreen and the fingerprint reader are all in profiles.laptop.
   mixins = profiles.laptop ++ (with mixins; [
     dev            # Helix, Rust and C with their language servers, Claude Code
-    fingerprint    # log in at ly with a finger (fprintd-enroll first)
+    art            # Krita, GIMP, Blender, Septabee
 
     # Anything else, as an inline mixin, e.g. a service:
     # ({ host, ... }: {

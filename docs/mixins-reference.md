@@ -25,9 +25,11 @@ All of them are optional except `username`, and they all go in the
 | `ignored-sound-cards` | `sound` | `[ "pcsp" ]` | sound cards to keep out of the sound graph, named as `/proc/asound/cards` lists them; the PC speaker (`pcsp`) is a real ALSA card and would turn up as a second sink that beeps, so it is ignored by default |
 | `session-commands` | `desktop` | `[ ]` | programs started with your session, stopped with it: `[ "waybar" ]` |
 | `ly-settings` | `desktop`, `dotfiles` | `{ }` | extra `/etc/ly/config.ini`; wins over the `dotfiles` look |
+| `touchscreen-keyboard` | `touchscreen` | `{ }`: wvkbd's own size, the full width of the screen | the on-screen keyboard, for the screen it is drawn on: `{ side-margin = 165; height = 240; font = "Iosevka 18"; }` (see [below](#touchscreen)) |
+| `touchscreen-corner-size` | `touchscreen` | `44` | how many pixels square the top-left corner key is |
 | `dotfiles` | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | which programs' files each user gets: `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
 | `fingerprint-driver` | `fingerprint` | `"stock"` | `"stock"` or `"validity"` (see [below](#fingerprint)) |
-| `septabee-archive` | `art` | the build in [`septabee.nix`](../mixins/art/septabee.nix) | a newer Septabee: `{ name = "septabee_linux_B_T34.7z"; sha256 = "..."; }` |
+| `septabee-variant` | `art` | `"linux-offline"` | which of upstream's two Septabee builds: `"linux-offline"` (everything included) or `"linux"` (smaller, downloads the rest on first run) |
 
 The defaults of the three that several mixins share (`uid`, `packages`,
 `session-commands`) are in [`lib/make-host.nix`](../lib/make-host.nix); the
@@ -49,6 +51,7 @@ Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 | `network` | `dbus` `wpa-supplicant` `networkmanager` (and it **removes** sixos's default `dnscache`) |
 | `sound` | `sound-cards` |
 | `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` |
+| `touchscreen` | none: programs and one `/etc/mango` file; everything of its own is started by mango, not by s6 |
 | `dotfiles` | `dotfiles` (and it changes `ly`) |
 | `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
 | `syncthing` | `syncthing` |
@@ -69,9 +72,11 @@ made has to come after it:
 | `fingerprint` | `desktop` | it replaces `/etc/pam.d/ly` with one that accepts a finger |
 
 Nothing else has an order constraint. In particular `has-mixin` looks at the
-whole list, not at what came before, so `firefox`, `qutebrowser`, `sound`
-and `desktop` can be in any order: `desktop` sees the browser, and waits for
-`sound-cards`, either way.
+whole list, not at what came before, so `firefox`, `qutebrowser`, `sound`,
+`touchscreen` and `desktop` can be in any order: `desktop` sees the browser,
+adds the `source=` line for the touchscreen's mango settings, and waits for
+`sound-cards`, whichever way round they are listed. (`touchscreen` does need
+`desktop` to be in the list at all, and says so with an assertion.)
 
 The profiles already satisfy all of this, and a host file adds its own
 mixins after the profile, which is the right end.
@@ -332,7 +337,11 @@ that file adds what mango's defaults don't have:
 Plus three `exec-once` lines: `dbus-update-activation-environment` (so the
 portals, which start later, can find the compositor), `wl-clip-persist` (the
 clipboard survives closing the program you copied from) and the two
-`wl-paste --watch cliphist store` watchers. If you copy the config to
+`wl-paste --watch cliphist store` watchers, and three `gesturebind` lines:
+four fingers on the touchpad moving left or right switch workspaces, up
+opens the overview. On a host with the [`touchscreen`](#touchscreen) mixin
+there is one more line at the end, `source=/etc/mango/touchscreen.conf`,
+which is all that mixin needs from this one. If you copy the config to
 `~/.config/mango/`, keep the `source=` line and all of this keeps working
 and keeps updating.
 
@@ -354,6 +363,97 @@ qutebrowser, video and audio go to mpv).
 | `ly` | the login screen on tty1. mango is the only session offered (ly's built-in "shell" and "xinitrc" entries are turned off; tty2 has a console login if you want a plain shell), and you are the default user. Starts after `seatd`, `run-user`, `pam-helpers`, and `sound-cards` too when the host has the [`sound`](#sound) mixin, so a session never starts PipeWire before the cards are visible to it |
 | `keyring-wrapper` | links `gnome-keyring-daemon` into `/run/wrappers/bin`, where nixpkgs' gnome-keyring starts it over D-Bus. NixOS puts a capability wrapper there; a plain link just means the keyring can't keep secrets out of swap, which is zram here, so in RAM anyway |
 | `backlight` | gives `_video` write access to `/sys/class/backlight/*/brightness`, so the brightness keys and `brightnessctl` work. Elsewhere this is a udev rule. It waits up to ten seconds, because the GPU driver may create the backlight a little after boot |
+
+## `touchscreen`
+
+[`mixins/touchscreen/default.nix`](../mixins/touchscreen/default.nix) ·
+[`packages.nix`](../mixins/touchscreen/packages.nix) ·
+[`sixos-corner.c`](../mixins/touchscreen/sixos-corner.c) · needs `desktop`
+
+What makes a touch panel usable on its own. mango takes touches with or
+without this mixin (and a drawing tablet's pen, which is what the
+[`art`](#art) mixin cares about); what is missing without it is anything
+that *interprets* a touch — there is no on-screen keyboard, no swipe does
+anything, and a tap on a program that has no touch support of its own does
+nothing, because `touch_enable_mouse_emulation` is off. Leave it out of a
+machine with no touch panel and the desktop is keyboard, touchpad and mouse,
+with nothing of this in its `sw`.
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `touchscreen-keyboard` | `{ }` — wvkbd's own size: a keyboard the full width of the screen | the on-screen keyboard, for the screen it is drawn on: `{ side-margin = 165; height = 240; font = "Iosevka 18"; }`. Any attribute left out keeps wvkbd's default; a misspelled one is an error |
+| `touchscreen-corner-size` | `44` | how many pixels square the top-left corner key is (about a fingertip) |
+
+**What a finger can do.**
+
+| gesture | does |
+| --- | --- |
+| swipe in from the right | next workspace |
+| swipe in from the left | previous workspace |
+| swipe in from the bottom | mango's overview |
+| tap the top-left corner | open Hexecute |
+| hold the top-left corner | Super: a second finger anywhere drags a window |
+| hold the corner + tap two fingers | copy |
+| hold the corner + tap three fingers | paste |
+| a shape you taught Hexecute | whatever you taught it to run |
+
+**`sixos-touch`** is the one program mango starts (`exec-once`, so it has
+mango's environment), and it starts the rest: `wvkbd` hidden, `sixos-corner`
+once, and one `lisgd` per touchscreen with the three edge swipes. It finds
+the touchscreens itself in `/sys/class/input`: a device that is *direct* (a
+screen, not a pad), reports multitouch positions, and is not a pen. It also
+finds the touchpad the same way (a *pointer* with multitouch), and passes it
+to `sixos-corner` as a second device, so the corner gesture works from the
+touchpad too. A machine with no touch panel starts nothing, which is why
+this mixin is harmless on one.
+
+**`sixos-gesture`** is what every gesture actually runs:
+`keyboard overview workspace-left workspace-right resize volume-up
+volume-down mute hexecute`. Both callers need the indirection — Hexecute
+runs its commands through `sh -c`, and lisgd cuts its command at the first
+comma — and it means a gesture's meaning lives in one place. `keyboard`
+sends wvkbd `SIGRTMIN`, which shows and hides it; `hexecute` holds a
+`flock -n -o` so a second Hexecute can't open over the first.
+
+**Hexecute** (draw a shape anywhere, it runs a command) has to be taught the
+shapes once: `sixos-hexecute-learn` opens it per command and asks you to
+draw each shape three times. They are saved in
+`~/.config/hexecute/gestures.json`, a file of yours — copy it into
+[`dotfiles/`](../dotfiles) to keep it with the rest.
+
+**`sixos-corner`** ([`sixos-corner.c`](../mixins/touchscreen/sixos-corner.c))
+is ours, because nothing else does this: it reads the touchscreen's event
+device directly (you are in `_input`, from [`base`](#base)) and holds Super
+on a virtual keyboard for as long as your finger is in the corner. That
+turns the corner into the modifier a touchscreen hasn't got, and is why
+`touch_enable_mouse_emulation` and the mango patch below are both needed:
+mango's `mousebind=SUPER,btn_left,moveresize` wants a *button*, and without
+them the second finger went to the program instead.
+
+**Three programs are built here**, in
+[`packages.nix`](../mixins/touchscreen/packages.nix), because nixpkgs hasn't
+got them in a usable form:
+
+| | why |
+| --- | --- |
+| `wvkbd` | nixpkgs' own plus `--side-margin`, which upstream has no equivalent of. wvkbd fills the edge it is anchored to, so on a 1920-wide panel the keys come out wide and flat; the margin narrows it, and has to come off the width wvkbd *lays out for* as well, or it spins in a hide/show loop |
+| `sixos-corner` | ours ([above](#touchscreen)); its two Wayland protocols are taken from wvkbd's `proto/`, which carries the same pair |
+| `hexecute` | [m31-galaxy/Hexecute](https://github.com/m31-galaxy/Hexecute), a Go program, from a pinned commit, wrapped so its EGL finds Mesa's driver (sixos has no `/run/opengl-driver`) |
+
+`lisgd`, the edge swipes, is in nixpkgs as it is. mango itself is the
+[`desktop`](#desktop) mixin's — including the patch that lets a touch count
+as a click in the overview and while Super is held, which is in mango
+unconditionally so that every host shares one build.
+
+**`/etc/mango/touchscreen.conf`** is this mixin's only file:
+`touch_enable_mouse_emulation=1` (mango has it off; `touch_enable` is its
+default already and is written out anyway, so that turning the touchscreen
+off means leaving the mixin out rather than trusting a default to stay what
+it is) and `exec-once=sixos-touch`. The
+[`desktop`](#desktop) mixin puts a `source=` line for it at the end of
+`/etc/mango/sixos.conf` when the host has this mixin, so your own
+`~/.config/mango/config.conf` reaches it through the chain it already has
+and there is nothing to add by hand.
 
 ## `firefox`
 
@@ -458,38 +558,60 @@ not installed system-wide, as usual with Nix. Use a shell that has them:
 
 ## `art`
 
-[`mixins/art/default.nix`](../mixins/art/default.nix) ·
-[`septabee.nix`](../mixins/art/septabee.nix)
+[`mixins/art/default.nix`](../mixins/art/default.nix)
 
-Krita (painting), GIMP (images), Blender (3D) and Septabee.
+Krita (painting), GIMP (images), Blender (3D) and
+[Septabee](https://septabee.nekoweb.org/). Both laptops here have it:
+`slave1` and `falcon` are both for drawing on the go.
 
 | setting | default | what it is |
 | --- | --- | --- |
-| `septabee-archive` | the build named in `septabee.nix` | a newer one: `{ name = "septabee_linux_B_T34.7z"; sha256 = "..."; }`, the hash from `nix-hash --type sha256 --flat --base32 FILE` |
+| `septabee-variant` | `"linux-offline"` | which of upstream's two builds: `"linux-offline"` — everything included, about 30 MB, and no network of its own, which is the point on a laptop used away from home — or `"linux"`, smaller but it downloads the rest the first time you run it. Any other value is an evaluation error |
 
-Septabee isn't downloadable and this repository is public, so the archive
-isn't in it. Add your copy to the Nix store once, on the machine:
+**Septabee comes from its own repository**,
+[septabee-nix](https://github.com/MaezrFulldive/septabee-nix), pinned in
+[`pins.json`](../pins.json) like every other external source. There is
+nothing to add to the Nix store by hand: that package downloads upstream's
+own prebuilt Linux build from `downloads.septabee.com`, checks it against
+the hash pinned there, and installs it — so a new machine builds Septabee
+the way it builds everything else, and `sixos-rebuild switch --update`
+moves to a newer Septabee with the rest of the pins. (septabee-nix follows
+upstream itself, every few hours, and only pushes a new build to its `main`
+once its own tests — including a VM that starts Septabee — have passed.)
 
-```sh
-nix-store --add-fixed sha256 septabee_linux_B_T33.7z
-sixos-rebuild switch
-```
-
-Until then the rest of the system still builds, evaluation prints a warning,
-and `septabee` is a stub that says exactly this.
+It is built with *our* nixpkgs: the mixin passes `desktop-pkgs` in, so no
+second nixpkgs is fetched. Upstream publishes no license for Septabee, so
+septabee-nix marks it `unfree` and
+[`lib/sources.nix`](../lib/sources.nix) allows `septabee` and
+`septabee-unwrapped` by name, next to `claude-code` and `discord`.
 
 It runs in a `buildFHSEnv` — a private namespace that looks like an ordinary
 Linux system — because Septabee unpacks helper programs into
 `~/.cache/septabee` and runs them, and they expect
-`/lib64/ld-linux-x86-64.so.2` and libraries in `/usr/lib`.
+`/lib64/ld-linux-x86-64.so.2` and libraries in `/usr/lib`. The package also
+installs a `.desktop` entry, so Septabee is in the launcher (Alt+Space) and
+not only on `$PATH`.
 
-mango has no drawing-tablet support yet: a pen works as a mouse at best,
-without pressure.
+Septabee's setup screen checks for a **realtime thread priority** it can
+only get if your login session allows it; that is a property of the system,
+not of this package, and is not set up here yet.
+
+mango 0.16 passes a drawing tablet's pen — pressure and tilt — to programs
+that speak the tablet protocol, which Krita does; it hasn't been tried here
+yet. Map the pen to the screen it draws on with a `monitor` device rule in
+mango's config. The touch *panel* is the [`touchscreen`](#touchscreen)
+mixin's business, not this one's.
 
 ## `fingerprint`
 
 [`mixins/fingerprint.nix`](../mixins/fingerprint.nix) ·
 after `network` and `desktop`
+
+Both laptops here have a reader, so this mixin is in
+[`profiles/laptop.nix`](../profiles/laptop.nix). Which *driver* it builds is
+still per-machine: `falcon`'s Yoga 260 reader is one stock libfprint
+supports and says nothing, `slave1`'s X280 reader is not, and sets
+`fingerprint-driver = "validity"` in its host file.
 
 Logging in with a finger at ly: leave the password empty, press Enter, touch
 the reader within ten seconds. Typing the password still works as it did.

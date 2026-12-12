@@ -21,6 +21,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PINS = os.path.join(ROOT, "pins.json")
 README = os.path.join(ROOT, "README.md")
 
+# Our own repositories, each pinned to a commit and following its own branch.
+# The value is how the README's table names it.  Adding one here is all it
+# takes for the weekly update to follow it too.
+OWN_REPOS = {
+    "thinkpadx280-fprintd": "fingerprint driver (mixins/fingerprint.nix)",
+    "septabee-nix": "Septabee (mixins/art/default.nix)",
+}
+
 
 def sh(*cmd):
     return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
@@ -79,10 +87,9 @@ def sixos_base_nixpkgs(sixos_url, rev):
 
 def update_readme(pins):
     s, d, b = pins["sixos"], pins["nixpkgs-desktop"], pins["nixpkgs-base"]
-    f = pins["thinkpadx280-fprintd"]
     base_rev = re.search(r"/archive/([0-9a-f]{40})", b["url"])
     base_rev = base_rev.group(1) if base_rev else b["url"]
-    table = "\n".join([
+    rows = [
         "| what | from | pinned revision |",
         "| ---- | ---- | --------------- |",
         f"| sixos | [{s['url'].split('//')[1]}]({s['url']}) `{s['branch']}` "
@@ -91,9 +98,13 @@ def update_readme(pins):
         f"| [`{d['rev'][:12]}`]({d['url']}/commit/{d['rev']}) |",
         f"| base system (s6, busybox, doas, nix) | nixpkgs, as pinned by sixos "
         f"| [`{base_rev[:12]}`](https://github.com/NixOS/nixpkgs/commit/{base_rev}) |",
-        f"| fingerprint driver (mixins/fingerprint.nix) | [{f['url'].split('//')[1]}]({f['url']}) `{f['branch']}` "
-        f"| [`{f['rev'][:12]}`]({f['url']}/commit/{f['rev']}) |",
-    ])
+    ]
+    for key, label in OWN_REPOS.items():
+        r = pins[key]
+        rows.append(
+            f"| {label} | [{r['url'].split('//')[1]}]({r['url']}) `{r['branch']}` "
+            f"| [`{r['rev'][:12]}`]({r['url']}/commit/{r['rev']}) |")
+    table = "\n".join(rows)
     text = open(README).read()
     new = re.sub(r"(<!-- pins:begin -->\n).*?(\n<!-- pins:end -->)",
                  lambda m: m.group(1) + table + m.group(2), text, flags=re.S)
@@ -149,14 +160,17 @@ def main():
         d["rev"] = rev
         d["sha256"] = prefetch_tarball(f"{d['url']}/archive/{rev}.tar.gz")
 
-    # the fingerprint driver (its own repository, follows its main branch)
-    f = pins["thinkpadx280-fprintd"]
-    rev = branch_head(f["url"], f["branch"])
-    if rev != f["rev"]:
-        changes.append(f"thinkpadx280-fprintd: {f['rev'][:12]} -> {rev[:12]} "
-                       f"({f['url']}/compare/{f['rev']}...{rev})")
-        f["rev"] = rev
-        f["sha256"] = prefetch_tarball(f"{f['url']}/archive/{rev}.tar.gz")
+    # our own repositories, each following its own branch.  septabee-nix
+    # updates itself every few hours (it follows upstream's Septabee builds),
+    # so following its main branch is how a new Septabee reaches a machine.
+    for key in OWN_REPOS:
+        r = pins[key]
+        rev = branch_head(r["url"], r["branch"])
+        if rev != r["rev"]:
+            changes.append(f"{key}: {r['rev'][:12]} -> {rev[:12]} "
+                           f"({r['url']}/compare/{r['rev']}...{rev})")
+            r["rev"] = rev
+            r["sha256"] = prefetch_tarball(f"{r['url']}/archive/{rev}.tar.gz")
 
     changed = json.dumps(pins, sort_keys=True) != old
     if changed:
