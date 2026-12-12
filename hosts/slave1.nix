@@ -33,6 +33,16 @@
       font = "Iosevka 18";
     };
 
+    # The menu (Super+A; mixins/desktop/menu) takes this host as it is: a
+    # laptop, so the power profiles are in it (Super+B), and the screen
+    # locks after ten minutes.  To change either:
+    # menu-idle = { lock = 20; screen-off = 0; };   # 0: never
+    # menu-laptop = false;                          # a machine with no battery
+    #
+    # Which database Super+K reads.  Unset, it takes the first .kdbx it
+    # finds under your home directory:
+    # menu-keepassxc-database = "/home/maezr/sync/passwords.kdbx";
+
     # More programs, from nixpkgs (search on https://search.nixos.org/packages).
     # (Helix and Claude Code come with the dev mixin; programs that aren't
     # free software must be listed in lib/sources.nix.)

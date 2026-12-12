@@ -3,10 +3,11 @@
 # /run/current-system/etc/dotfiles/<program>, so it changes with each
 # `sixos-rebuild switch`.  Also your look of the ly login screen.
 #
-#   dotfiles/helix   Helix (also root's, for `doas hx`)
-#   dotfiles/foot    the terminal
-#   dotfiles/mango   the compositor (it `source=`s /etc/mango/sixos.conf)
-#   dotfiles/mako    notifications
+#   dotfiles/helix        Helix (also root's, for `doas hx`)
+#   dotfiles/foot         the terminal
+#   dotfiles/mango        the compositor (it `source=`s /etc/mango/sixos.conf)
+#   dotfiles/instantmenu  the menu's font and colours (mixins/desktop/menu)
+#   dotfiles/mako         notifications
 #
 # To change one: edit it in dotfiles/ (in /etc/sixos, or a clone), then
 # `sixos-rebuild switch`; the links are read-only.  A program that writes
