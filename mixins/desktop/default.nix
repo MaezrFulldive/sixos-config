@@ -12,9 +12,13 @@
 #
 # Touchscreen (mango 0.16.1, ./packages.nix): touches work, taps become clicks
 # in programs without touch support, and on a touchscreen ./session.nix
-# starts an on-screen keyboard (wvkbd, hidden) and these edge swipes (lisgd):
+# starts an on-screen keyboard (wvkbd, hidden), these edge swipes (lisgd):
 #   in from the right   next workspace      in from the left   previous one
-#   in from the bottom  mango's overview    in from the top    Hexecute
+#   in from the bottom  mango's overview
+# and sixos-corner, which makes the top-left corner a modifier key:
+#   tap it              Hexecute            hold it            Super, so a
+#   hold + two fingers  copy                                   second finger
+#   hold + three        paste                                  drags a window
 # Hexecute (draw a shape, it runs a command): teach it the shapes with
 # `sixos-hexecute-learn`; they run `sixos-gesture keyboard | overview |
 # workspace-left | workspace-right | volume-up | volume-down | mute`.

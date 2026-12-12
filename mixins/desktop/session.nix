@@ -152,6 +152,13 @@ let
   # cuts its command at the first comma, so both call this: it is also the
   # name to teach Hexecute (`hexecute --learn "sixos-gesture keyboard"`, or
   # sixos-hexecute-learn).
+  #
+  # The flock keeps a second Hexecute from opening over the first.  It needs
+  # -o (close the lock's fd before exec): Hexecute starts what a shape asks
+  # for and exits, but that program inherits the fd, and a flock lives on the
+  # open file, not the process.  Without -o, drawing the shape for a terminal
+  # left the lock held for as long as the terminal stayed open, and every
+  # later swipe from the top did nothing at all.
   sixos-gesture = p.writeShellApplication {
     name = "sixos-gesture";
     runtimeInputs = with p; [ procps util-linux wireplumber ] ++ [ pk.hexecute pk.mangowc ];
@@ -160,32 +167,58 @@ let
         workspace-left)  mmsg dispatch viewtoleft,0 ;;
         workspace-right) mmsg dispatch viewtoright,0 ;;
         overview)        mmsg dispatch toggleoverview ;;
-        hexecute)        flock -n "$XDG_RUNTIME_DIR/hexecute.lock" hexecute ;;
+        resize)          mmsg dispatch moveresize,curresize ;;
+        hexecute)        flock -n -o "$XDG_RUNTIME_DIR/hexecute.lock" hexecute ;;
         keyboard)        pkill -RTMIN -x wvkbd-mobintl ;;
         volume-up)       wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ ;;
         volume-down)     wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
         mute)            wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
-        *) echo "usage: sixos-gesture workspace-left|workspace-right|overview|hexecute|keyboard|volume-up|volume-down|mute" >&2; exit 2 ;;
+        *) echo "usage: sixos-gesture workspace-left|workspace-right|overview|resize|hexecute|keyboard|volume-up|volume-down|mute" >&2; exit 2 ;;
       esac
     '';
   };
 
   # Started by mango (exec-once, so it has mango's environment): the
-  # on-screen keyboard (hidden; `sixos-gesture keyboard` shows and hides it)
-  # and, for each touchscreen, lisgd with the edge swipes:
+  # on-screen keyboard (hidden; `sixos-gesture keyboard` shows and hides it),
+  # sixos-corner for the top-left corner, and, for each touchscreen, lisgd
+  # with the edge swipes:
   #   in from the right   next workspace      in from the left   previous
-  #   in from the bottom  overview            in from the top    Hexecute
+  #   in from the bottom  overview
   # A touchscreen is an input device that is "direct" (a screen, not a pad),
   # reports multitouch positions, and isn't a pen.
   sixos-touch = p.writeShellApplication {
     name = "sixos-touch";
-    runtimeInputs = with p; [ wvkbd lisgd procps coreutils ] ++ [ sixos-gesture ];
+    # wl-clipboard and wtype are what sixos-corner's copy and paste run
+    runtimeInputs = with p; [ lisgd procps coreutils wl-clipboard wtype ]
+      ++ [ pk.wvkbd pk.sixos-corner sixos-gesture ];
     text = ''
       # a previous session's, if mango was killed
       pkill -x lisgd || true
       pkill -x wvkbd-mobintl || true
+      pkill -x sixos-corner || true
 
-      wvkbd-mobintl --hidden -L 300 --fn "Iosevka 18" &
+      # The screen is 1097 logical pixels wide (1920 at the 1.75 scale
+      # mango gives the panel).  165 either side leaves 767 for the
+      # keyboard, and its landscape layer is 13 keys wide, so a key comes
+      # out 59 wide; 240 of height over 4 rows makes them 60 tall, near
+      # enough square.  Full width would be 84 by 75, the wide flat keys.
+      wvkbd-mobintl --hidden --side-margin 165 -L 240 --fn "Iosevka 18" &
+
+      # The touchpad: a pointer that is not a screen and reports multitouch
+      # positions.  sixos-corner watches its top-left corner, nothing else.
+      pad=
+      for ev in /sys/class/input/event*; do
+        d=$ev/device
+        [ -r "$d/properties" ] && [ -r "$d/capabilities/abs" ] || continue
+        props=$(cat "$d/properties")
+        abs=$(cat "$d/capabilities/abs")
+        # INPUT_PROP_POINTER is bit 0, INPUT_PROP_DIRECT is bit 1
+        (( (0x$props & 1) != 0 )) || continue
+        (( (0x$props & 2) == 0 )) || continue
+        (( ((0x''${abs##* } >> 53) & 1) == 1 )) || continue
+        pad=/dev/input/$(basename "$ev")
+        break
+      done
 
       for ev in /sys/class/input/event*; do
         d=$ev/device
@@ -200,11 +233,20 @@ let
         n=''${#key[@]}
         if (( n > 5 )) && (( (0x''${key[n-6]} & 1) == 1 )); then continue; fi
 
+        # one corner is enough, however many touchscreens there are
+        if [ -z "''${corner:-}" ]; then
+          corner=yes
+          if [ -n "$pad" ]; then
+            sixos-corner -d "/dev/input/$(basename "$ev")" -s 44 -p "$pad" &
+          else
+            sixos-corner -d "/dev/input/$(basename "$ev")" -s 44 &
+          fi
+        fi
+
         lisgd -d "/dev/input/$(basename "$ev")" \
           -g "1,RL,R,*,R,sixos-gesture workspace-right" \
           -g "1,LR,L,*,R,sixos-gesture workspace-left" \
-          -g "1,DU,B,*,R,sixos-gesture overview" \
-          -g "1,UD,T,*,R,sixos-gesture hexecute" &
+          -g "1,DU,B,*,R,sixos-gesture overview" &
       done
       wait
     '';
@@ -273,6 +315,13 @@ let
     touch_enable_mouse_emulation=1
     exec-once=sixos-touch
 
+    # Four fingers on the touchpad do what the touchscreen's edge swipes do.
+    # The direction is the one the fingers move, so it matches the screen:
+    # pushing the workspaces left brings the one on the right.
+    gesturebind=NONE,left,4,viewtoright,0
+    gesturebind=NONE,right,4,viewtoleft,0
+    gesturebind=NONE,up,4,toggleoverview
+
     # volume and brightness keys
     bind=NONE,XF86AudioRaiseVolume,spawn,wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+
     bind=NONE,XF86AudioLowerVolume,spawn,wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
@@ -325,9 +374,10 @@ in
     mango
     sixos-screenshot
     sixos-gesture sixos-touch sixos-hexecute-learn
-    pk.hexecute
+    pk.hexecute pk.wvkbd    # shapes, on-screen keyboard (see sixos-touch)
+    pk.sixos-corner         # the top-left corner  (see sixos-touch)
   ] ++ (with p; [
-    wvkbd lisgd             # on-screen keyboard, edge swipes (see sixos-touch)
+    lisgd                   # edge swipes (see sixos-touch)
     foot                    # terminal   (Alt+Return)
     rofi                    # launcher   (Alt+Space)
     mesa                    # GPU drivers
