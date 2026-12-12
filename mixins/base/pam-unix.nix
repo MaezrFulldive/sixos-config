@@ -6,4 +6,5 @@ linux-pam: ''
   account  required ${linux-pam}/lib/security/pam_unix.so
   password required ${linux-pam}/lib/security/pam_unix.so sha512
   session  required ${linux-pam}/lib/security/pam_unix.so
+  session  required ${linux-pam}/lib/security/pam_limits.so
 ''

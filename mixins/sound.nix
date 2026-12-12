@@ -45,6 +45,26 @@ let
   bb = "${pkgs.busybox}/bin";
 in
 {
+  # A realtime audio thread (JACK's, PipeWire's, Septabee's own) needs
+  # SCHED_FIFO/SCHED_RR, which the kernel grants either to CAP_SYS_NICE or
+  # to a process whose RLIMIT_RTPRIO is non-zero; mlock()ing audio buffers
+  # against being swapped out similarly needs RLIMIT_MEMLOCK raised from
+  # its 8 MiB default. `setcap` on a program's own binary looks like the
+  # fix, but doesn't reach anything that runs sandboxed through bubblewrap
+  # (every buildFHSEnv package, Septabee included): an unprivileged bwrap
+  # has to make its own user namespace to get the mount namespace it needs,
+  # and the kernel's price for that is PR_SET_NO_NEW_PRIVS, which makes file
+  # capabilities on whatever bwrap execs inert. Rlimits aren't file
+  # capabilities -- they're inherited across exec and namespaces exactly
+  # like any other process attribute -- so raising them on the *session*,
+  # before Septabee or anything else is even launched, is what actually
+  # reaches a sandboxed program. pam_limits.so (mixins/base/pam-unix.nix,
+  # mixins/fingerprint.nix) is what applies this file at login.
+  extra-configuration-links."etc/security/limits.conf".__assign = pkgs.writeText "limits-audio" ''
+    @_audio   -  rtprio     95
+    @_audio   -  memlock    unlimited
+  '';
+
   # Tell libudev that the sound cards are ready, so PipeWire will use them.
   targets.sound-cards.__assign = host.six.mkOneshot {
     up = pkgs.writeScript "sound-cards-up" ''

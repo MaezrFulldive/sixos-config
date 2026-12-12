@@ -78,6 +78,7 @@ let
     account  required   ${p.linux-pam}/lib/security/pam_unix.so
     password required   ${p.linux-pam}/lib/security/pam_unix.so sha512
     session  required   ${p.linux-pam}/lib/security/pam_unix.so
+    session  required   ${p.linux-pam}/lib/security/pam_limits.so
   '';
 in
 assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin needs the network mixin (for the D-Bus system bus)";
