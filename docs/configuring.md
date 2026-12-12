@@ -313,6 +313,46 @@ an error naming it, and nothing is switched.
 To free disk space: `doas nix-collect-garbage`. It never removes the
 current or the fallback system.
 
+### When a build dies on `/setup: No such file or directory`
+
+```
+source-stdenv.sh: line 2: /setup: No such file or directory
+```
+
+The `nix-daemon` -- which does the building for every `nix-build` you run
+as yourself -- is older than the nixpkgs it is being asked to build.
+Today's nixpkgs builds every package with `__structuredAttrs`: the build
+reads its variables from a file whose name Nix passes in
+`$NIX_ATTRS_SH_FILE`. Nix 2.3, which sixos's `nix-daemon` service runs
+unless it is given a package, never sets it, so `$stdenv` is empty and the
+build dies on its first line. Which Nix is running:
+
+```sh
+ps aux | grep '[n]ix-daemon --option'
+```
+
+`base` gives the daemon a current Nix, so a machine that has switched to
+this configuration doesn't have this problem. One that hasn't yet does,
+and it can't switch its way out: the old daemon has to build the system
+that replaces it. Build that system as **root** instead -- root works on
+the store directly and doesn't go through the daemon:
+
+```sh
+# the Nix this configuration installs.  Only downloaded, not built, so the
+# old daemon manages it
+new_nix=$(nix-build /etc/sixos -A sources.desktop-pkgs.nix --no-out-link)
+
+# build this machine with it, as root
+system=$(doas "$new_nix/bin/nix-build" /etc/sixos \
+  -A "hosts.$(cat /proc/sys/kernel/hostname).configuration" --no-out-link)
+
+doas "$system/bin/nextboot"   # boot it from the next boot on
+doas reboot
+```
+
+Only this once. `sixos-rebuild switch` works from then on, because the
+system it just booted runs the new daemon.
+
 ## Coming from an older install
 
 Installs from before this repository existed have an `/etc/sixos` with only

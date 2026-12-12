@@ -192,7 +192,10 @@ system's `nix` command, taken from the desktop nixpkgs (`lix` there is 2.94,
 CI so one evaluator builds and tests everything. Both hosts already evaluate
 to the same derivations under Lix as under Nix 2.36, without warnings.
 
-| evaluating | vs Nix 2.18 (sixos now) | vs Nix 2.36 (latest) |
+Both already come from one place: `nix-package` in `mixins/base`, now the
+desktop nixpkgs' Nix (2.34). So this is a one-line change.
+
+| evaluating | vs Nix 2.18 (the base nixpkgs') | vs Nix 2.36 (latest) |
 | --- | --- | --- |
 | `hello` | ~190 → ~175 ms, **9% faster** | ~200 → ~175 ms, **13% faster** |
 | `firefox` | ~1.1 → ~0.9 s, **17% faster** | ~1.0 → ~0.9 s, **11% faster** |

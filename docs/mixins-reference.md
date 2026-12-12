@@ -128,7 +128,7 @@ type their password (sixos's own default is `nopass` for wheel).
 | `zram` | compressed swap in RAM, 50% of it |
 | `pam-helpers` | installs the setuid `unix_chkpwd` at `/run/wrappers/bin`, where nixpkgs' PAM looks for it. Without it `doas` rejects every password |
 | `etc-ssl` | links `/etc/ssl`, `/etc/nix`, `/etc/gitconfig` and `/etc/nsswitch.conf` into the current system, for systems installed before those existed |
-| `nix-daemon` | the builder for `nix-build` run as a user. It runs **the system's Nix**, not sixos's default 2.3, which can't build today's nixpkgs (it crashes with "unexpected end-of-file") — which only shows when something isn't in the binary cache |
+| `nix-daemon` | the builder for `nix-build` run as a user. It runs the **`nix-package`** of [`mixins/base`](../mixins/base/default.nix) — the desktop nixpkgs' Nix, the same one the `nix` in `$PATH` is — and not sixos's default 2.3, which is too old to build today's nixpkgs (`/setup: No such file or directory`, see [configuring](configuring.md#when-a-build-dies-on-setup-no-such-file-or-directory)) |
 | `sixos-config-owner` | `chown -R` of `/etc/sixos`, `.git` included, to you, so you can edit and commit the configuration without `doas` (it does nothing once the clone is already yours). Changing the *system* still takes `doas` — `sixos-rebuild` asks for it; this only decides who owns the files it builds from, and you are in `wheel` anyway. Runs after the mounts |
 
 It also **removes** the `sshd` target sixos starts by default; the
