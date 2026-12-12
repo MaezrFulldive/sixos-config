@@ -55,11 +55,7 @@ Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 | `boot-uefi` | `esp-modules` |
 | `network` | `dbus` `wpa-supplicant` `networkmanager` (and it **removes** sixos's default `dnscache`) |
 | `sound` | `sound-cards` |
-<<<<<<< HEAD
-| `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` |
-=======
 | `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` `power-profile` (with `menu-laptop`) |
->>>>>>> dd693be73636594ab67b43056e05328cf2382f94
 | `touchscreen` | none: programs and one `/etc/mango` file; everything of its own is started by mango, not by s6 |
 | `dotfiles` | `dotfiles` (and it changes `ly`) |
 | `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
@@ -833,14 +829,9 @@ not installed system-wide, as usual with Nix. Use a shell that has them:
 
 [`mixins/art/default.nix`](../mixins/art/default.nix)
 
-<<<<<<< HEAD
 Krita (painting), GIMP (images), Blender (3D) and
 [Septabee](https://septabee.nekoweb.org/). Both laptops here have it:
 `slave1` and `falcon` are both for drawing on the go.
-=======
-Krita (painting), GIMP (images), Blender (3D) and Septabee. Both laptops
-here have it: `slave1` and `falcon` are both for drawing on the go.
->>>>>>> dd693be73636594ab67b43056e05328cf2382f94
 
 | setting | default | what it is |
 | --- | --- | --- |
@@ -870,13 +861,10 @@ Linux system — because Septabee unpacks helper programs into
 installs a `.desktop` entry, so Septabee is in the launcher (Alt+Space) and
 not only on `$PATH`.
 
-<<<<<<< HEAD
 Septabee's setup screen checks for a **realtime thread priority** it can
 only get if your login session allows it; that is a property of the system,
 not of this package, and is not set up here yet.
 
-=======
->>>>>>> dd693be73636594ab67b43056e05328cf2382f94
 mango 0.16 passes a drawing tablet's pen — pressure and tilt — to programs
 that speak the tablet protocol, which Krita does; it hasn't been tried here
 yet. Map the pen to the screen it draws on with a `monitor` device rule in
