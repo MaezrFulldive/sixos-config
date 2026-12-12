@@ -6,8 +6,10 @@
 #     bus, sound (PipeWire), an ssh-agent, `session-commands`, then mango
 #   - /etc/mango/config.conf is mango's default config plus one line,
 #     `source=/etc/mango/sixos.conf`, which adds the clipboard, screenshot and
-#     media keys (sixos-conf below).  Keep that line if you copy the config to
-#     ~/.config/mango/, and these keep working and updating.
+#     media keys (sixos-conf below), and, on a host with the touchscreen
+#     mixin, one more `source=` line for its /etc/mango/touchscreen.conf.
+#     Keep that line if you copy the config to ~/.config/mango/, and all of
+#     this keeps working and updating.
 #   - portals (screen sharing, screenshots, file pickers, secrets), the
 #     keyring and mako (notifications; `notify-send hi`, `makoctl dismiss`)
 #     start on demand over D-Bus; the files that say which portal
@@ -20,11 +22,12 @@
 , session-commands   # the host's extra session programs
 , firefox            # the host uses the firefox mixin (the default browser then)
 , qutebrowser        # the host uses the qutebrowser mixin
+, touchscreen        # the host uses the touchscreen mixin (mixins/touchscreen)
 }:
 
 let
   p = desktop-pkgs;
-  pk = import ./packages.nix { inherit lib p; };   # mango 0.16.1, hexecute
+  pk = import ./packages.nix { inherit lib p; };   # mango 0.16.1
   dbus = p.dbus;
   sw = "/run/current-system/sw";
 
@@ -148,129 +151,6 @@ let
     '';
   };
 
-  # What a gesture does.  Hexecute runs its commands with `sh -c`, and lisgd
-  # cuts its command at the first comma, so both call this: it is also the
-  # name to teach Hexecute (`hexecute --learn "sixos-gesture keyboard"`, or
-  # sixos-hexecute-learn).
-  #
-  # The flock keeps a second Hexecute from opening over the first.  It needs
-  # -o (close the lock's fd before exec): Hexecute starts what a shape asks
-  # for and exits, but that program inherits the fd, and a flock lives on the
-  # open file, not the process.  Without -o, drawing the shape for a terminal
-  # left the lock held for as long as the terminal stayed open, and every
-  # later swipe from the top did nothing at all.
-  sixos-gesture = p.writeShellApplication {
-    name = "sixos-gesture";
-    runtimeInputs = with p; [ procps util-linux wireplumber ] ++ [ pk.hexecute pk.mangowc ];
-    text = ''
-      case "''${1:-}" in
-        workspace-left)  mmsg dispatch viewtoleft,0 ;;
-        workspace-right) mmsg dispatch viewtoright,0 ;;
-        overview)        mmsg dispatch toggleoverview ;;
-        resize)          mmsg dispatch moveresize,curresize ;;
-        hexecute)        flock -n -o "$XDG_RUNTIME_DIR/hexecute.lock" hexecute ;;
-        keyboard)        pkill -RTMIN -x wvkbd-mobintl ;;
-        volume-up)       wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ ;;
-        volume-down)     wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
-        mute)            wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
-        *) echo "usage: sixos-gesture workspace-left|workspace-right|overview|resize|hexecute|keyboard|volume-up|volume-down|mute" >&2; exit 2 ;;
-      esac
-    '';
-  };
-
-  # Started by mango (exec-once, so it has mango's environment): the
-  # on-screen keyboard (hidden; `sixos-gesture keyboard` shows and hides it),
-  # sixos-corner for the top-left corner, and, for each touchscreen, lisgd
-  # with the edge swipes:
-  #   in from the right   next workspace      in from the left   previous
-  #   in from the bottom  overview
-  # A touchscreen is an input device that is "direct" (a screen, not a pad),
-  # reports multitouch positions, and isn't a pen.
-  sixos-touch = p.writeShellApplication {
-    name = "sixos-touch";
-    # wl-clipboard and wtype are what sixos-corner's copy and paste run
-    runtimeInputs = with p; [ lisgd procps coreutils wl-clipboard wtype ]
-      ++ [ pk.wvkbd pk.sixos-corner sixos-gesture ];
-    text = ''
-      # a previous session's, if mango was killed
-      pkill -x lisgd || true
-      pkill -x wvkbd-mobintl || true
-      pkill -x sixos-corner || true
-
-      # The screen is 1097 logical pixels wide (1920 at the 1.75 scale
-      # mango gives the panel).  165 either side leaves 767 for the
-      # keyboard, and its landscape layer is 13 keys wide, so a key comes
-      # out 59 wide; 240 of height over 4 rows makes them 60 tall, near
-      # enough square.  Full width would be 84 by 75, the wide flat keys.
-      wvkbd-mobintl --hidden --side-margin 165 -L 240 --fn "Iosevka 18" &
-
-      # The touchpad: a pointer that is not a screen and reports multitouch
-      # positions.  sixos-corner watches its top-left corner, nothing else.
-      pad=
-      for ev in /sys/class/input/event*; do
-        d=$ev/device
-        [ -r "$d/properties" ] && [ -r "$d/capabilities/abs" ] || continue
-        props=$(cat "$d/properties")
-        abs=$(cat "$d/capabilities/abs")
-        # INPUT_PROP_POINTER is bit 0, INPUT_PROP_DIRECT is bit 1
-        (( (0x$props & 1) != 0 )) || continue
-        (( (0x$props & 2) == 0 )) || continue
-        (( ((0x''${abs##* } >> 53) & 1) == 1 )) || continue
-        pad=/dev/input/$(basename "$ev")
-        break
-      done
-
-      for ev in /sys/class/input/event*; do
-        d=$ev/device
-        [ -r "$d/properties" ] && [ -r "$d/capabilities/abs" ] && [ -r "$d/capabilities/key" ] || continue
-        props=$(cat "$d/properties")
-        abs=$(cat "$d/capabilities/abs")
-        read -ra key <<< "$(cat "$d/capabilities/key")"
-        # INPUT_PROP_DIRECT is bit 1; ABS_MT_POSITION_X is bit 53 (the last word)
-        (( (0x$props & 2) != 0 )) || continue
-        (( ((0x''${abs##* } >> 53) & 1) == 1 )) || continue
-        # BTN_TOOL_PEN is bit 320: bit 0 of the sixth word from the right
-        n=''${#key[@]}
-        if (( n > 5 )) && (( (0x''${key[n-6]} & 1) == 1 )); then continue; fi
-
-        # one corner is enough, however many touchscreens there are
-        if [ -z "''${corner:-}" ]; then
-          corner=yes
-          if [ -n "$pad" ]; then
-            sixos-corner -d "/dev/input/$(basename "$ev")" -s 44 -p "$pad" &
-          else
-            sixos-corner -d "/dev/input/$(basename "$ev")" -s 44 &
-          fi
-        fi
-
-        lisgd -d "/dev/input/$(basename "$ev")" \
-          -g "1,RL,R,*,R,sixos-gesture workspace-right" \
-          -g "1,LR,L,*,R,sixos-gesture workspace-left" \
-          -g "1,DU,B,*,R,sixos-gesture overview" &
-      done
-      wait
-    '';
-  };
-
-  # Teach Hexecute the shapes for sixos-gesture's commands: it opens once per
-  # command; draw its shape three times.  They are saved in
-  # ~/.config/hexecute/gestures.json (a file of yours: copy it into
-  # dotfiles/ of sixos-config to keep it with the rest).
-  sixos-hexecute-learn = p.writeShellApplication {
-    name = "sixos-hexecute-learn";
-    runtimeInputs = [ pk.hexecute sixos-gesture ];
-    text = ''
-      if [ $# -eq 0 ]; then
-        set -- keyboard overview workspace-left workspace-right volume-up volume-down mute
-      fi
-      for g in "$@"; do
-        echo "Draw the shape for '$g' three times."
-        hexecute --learn "sixos-gesture $g"
-      done
-      hexecute --list
-    '';
-  };
-
   # Print: freeze the screen, select an area, annotate it in satty (saved to
   # ~/Pictures/Screenshots, Ctrl+C copies)
   sixos-screenshot = p.writeShellApplication {
@@ -291,7 +171,7 @@ let
     '';
   };
 
-  sixos-conf = p.writeText "mango-sixos.conf" ''
+  sixos-conf = p.writeText "mango-sixos.conf" (''
     # Added by sixos-config (mixins/desktop), through the `source=` line at
     # the end of /etc/mango/config.conf.
 
@@ -309,15 +189,10 @@ let
     bind=NONE,Print,spawn,sixos-screenshot
     bind=SHIFT,Print,spawn_shell,grim - | wl-copy
 
-    # the touchscreen: taps become clicks in programs that don't take touch;
-    # the keyboard and the edge swipes start with mango (sixos-touch above)
-    touch_enable=1
-    touch_enable_mouse_emulation=1
-    exec-once=sixos-touch
-
-    # Four fingers on the touchpad do what the touchscreen's edge swipes do.
+    # Four fingers on the touchpad switch workspaces and open the overview.
     # The direction is the one the fingers move, so it matches the screen:
-    # pushing the workspaces left brings the one on the right.
+    # pushing the workspaces left brings the one on the right.  (The
+    # touchscreen's edge swipes do the same, from mixins/touchscreen.)
     gesturebind=NONE,left,4,viewtoright,0
     gesturebind=NONE,right,4,viewtoleft,0
     gesturebind=NONE,up,4,toggleoverview
@@ -329,7 +204,15 @@ let
     bind=NONE,XF86AudioMicMute,spawn,wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
     bind=NONE,XF86MonBrightnessUp,spawn,brightnessctl set 5%+
     bind=NONE,XF86MonBrightnessDown,spawn,brightnessctl set 5%-
-  '';
+  '' + lib.optionalString touchscreen ''
+
+    # The touchscreen: the on-screen keyboard, the top-left corner key, the
+    # edge swipes, and the two `touch_*` settings they need.  The file is
+    # mixins/touchscreen's; this line is all that mixin needs from here, and
+    # it is also how your own ~/.config/mango/config.conf reaches it -- that
+    # `source=`s this file, which `source=`s that one.
+    source=/etc/mango/touchscreen.conf
+  '');
 
   mango-config = p.runCommand "mango-config.conf" { } ''
     cat ${pk.mangowc.src}/assets/config.conf > $out
@@ -373,11 +256,7 @@ in
     xdg-config      # first: its mango-portals.conf wins over mango's own
     mango
     sixos-screenshot
-    sixos-gesture sixos-touch sixos-hexecute-learn
-    pk.hexecute pk.wvkbd    # shapes, on-screen keyboard (see sixos-touch)
-    pk.sixos-corner         # the top-left corner  (see sixos-touch)
   ] ++ (with p; [
-    lisgd                   # edge swipes (see sixos-touch)
     foot                    # terminal   (Alt+Return)
     rofi                    # launcher   (Alt+Space)
     mesa                    # GPU drivers

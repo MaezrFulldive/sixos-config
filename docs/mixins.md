@@ -17,7 +17,7 @@ parts: **settings** (your user name, the disk driver, extra programs) and the
 
   mixins = profiles.laptop ++ (with mixins; [
     dev
-    fingerprint
+    art
   ]);
 }
 ```
@@ -44,6 +44,7 @@ starts, and what it needs from the others.
 | [`rescue-tools`](../mixins/rescue-tools.nix) | git, curl, ssh, rsync, w3m, tmux, disk tools ... enough to repair the machine from its own console | |
 | [`sound`](../mixins/sound.nix) | tells libudev that the sound cards are ready, which is all PipeWire needs to find them (there is no udevd to do it); the programs come with `desktop` | `ignored-sound-cards` |
 | [`desktop`](../mixins/desktop/default.nix) | ly on tty1 starting mango, with foot, rofi, sound, notifications (mako), Iosevka as the monospace font, screenshots, clipboard history, portals, the keyring, an ssh-agent ([`session.nix`](../mixins/desktop/session.nix)) | `session-commands`, `ly-settings` |
+| [`touchscreen`](../mixins/touchscreen/default.nix) | what makes a touch panel usable on its own: an on-screen keyboard (wvkbd), edge swipes (lisgd), the top-left corner as a modifier key (`sixos-corner`), Hexecute (draw a shape to run a command) | `touchscreen-keyboard`, `touchscreen-corner-size` |
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
 | [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
@@ -137,10 +138,14 @@ A profile is a list of mixins that several machines share, in
 | --- | --- | --- |
 | [`common`](../profiles/common.nix) | `base boot-uefi network rescue-tools` | every machine: the generic default |
 | [`server`](../profiles/server.nix) | `common` + `sshd` | machines without a screen |
-| [`laptop`](../profiles/laptop.nix) | `common` + `sound desktop qutebrowser apps syncthing dotfiles` (`firefox` is listed, commented out) | every laptop |
+| [`laptop`](../profiles/laptop.nix) | `common` + `sound desktop touchscreen qutebrowser apps syncthing dotfiles fingerprint` (`firefox` is listed, commented out) | every laptop |
 
-What only one machine has goes after the profile, in its host file:
-`slave1` adds `dev` and `fingerprint`, `falcon` adds `art`.
+Both laptops here have a touch panel and a fingerprint reader, so both of
+those mixins are in the profile. What only one machine has goes after it, in
+its host file: `slave1` adds `dev`, both add `art`. A *setting* can be for
+one machine even when the mixin is shared -- `slave1` is the one that sets
+`fingerprint-driver = "validity"`, because its X280 reader is the one stock
+libfprint doesn't know.
 
 A profile is a file that takes `{ mixins, profiles }` and returns a list
 (lists inside the list are flattened), so one can build on another:
