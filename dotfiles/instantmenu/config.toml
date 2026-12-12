@@ -8,53 +8,15 @@
 # --help` is the list of everything else (geometry, themes, the modes).
 #
 # Iosevka is the monospace font the desktop mixin makes of everything else
-# (foot, helix); the colours are this config's mango borders and foot
-# theme, so the menu looks like a part of the same desktop.
+# (foot, helix).  `size=13` read small and rough on a HiDPI screen; 15, with
+# antialiasing and hinting asked for explicitly instead of left to whatever
+# the default happens to be, is the fix for the pixelated look.
+#
+# `theme = "gruvbox"` is instantmenu's own built-in Gruvbox Dark palette
+# (`instantmenu --help` lists the others: catppuccin, classic).  A
+# `[colors.*]` table below would override one piece of it; none is needed.
+# mango's borders (dotfiles/mango/config.conf) and foot's theme are still
+# the old Tokyo Night colours -- only the menu asked to change here.
 
-font = "Iosevka:size=13"
-
-# the list, and the input field
-[colors.normal]
-foreground = "#c0caf5"
-background = "#1a1b26"
-detail = "#565f89"       # the match counter, the prompt's second half
-
-# the item under the cursor
-[colors.selected]
-foreground = "#1a1b26"
-background = "#7aa2f7"   # mango's focuscolor
-detail = "#24283b"
-
-# the item the mouse is over, before it is picked
-[colors.hover]
-foreground = "#c0caf5"
-background = "#24283b"
-detail = "#7aa2f7"
-
-# the letters of an item that matched what you typed
-[colors.highlight]
-foreground = "#7aa2f7"
-background = "#1a1b26"
-detail = "#565f89"
-
-# a heading, and anything else the menu dims
-[colors.fade]
-foreground = "#565f89"
-background = "#1a1b26"
-detail = "#414868"
-
-# `{green} ...`, `{yellow} ...`, `{red} ...` in an item
-[colors.green]
-foreground = "#9ece6a"
-background = "#1a1b26"
-detail = "#73a140"
-
-[colors.yellow]
-foreground = "#e0af68"
-background = "#1a1b26"
-detail = "#b08848"
-
-[colors.red]
-foreground = "#f7768e"
-background = "#1a1b26"
-detail = "#c45a6e"
+font = "Iosevka:size=15:antialias=true:hinting=true:autohint=true"
+theme = "gruvbox"

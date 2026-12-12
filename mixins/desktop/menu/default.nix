@@ -23,6 +23,11 @@
 #                         and send one to the scratchpad
 #   sixos-layout          save which workspace every window is on   Super+S
 #                         under a name, and put it back later
+#   sixos-brightness      screen brightness, as an instantmenu slider
+#   sixos-volume          the default sink's volume, the same way
+#   sixos-tint            the screen's colour temperature, the same way
+#                         (gammastep -O, one-shot -- no daemon running,
+#                         nothing to undo when the slider closes)
 #   sixos-session         lock, log out, suspend, reboot, power     Super+X
 #                         off (the last three through doas, in
 #                         `sixos-power-do`)
@@ -117,6 +122,10 @@ let
     "{heading yellow icon=codwindow} Windows"
     ''{icon=codwindow value=windows match="switch jump scratchpad hidden"} Jump to a window''
     ''{icon=codlayers value=layout match="workspace preset save restore"} Window layouts''
+    "{heading yellow icon=fasun} Sliders"
+    ''{icon=fasun value=brightness match="screen backlight"} Brightness''
+    ''{icon=favolumeup value=volume match="sound audio sink"} Volume''
+    ''{icon=fathermometerhalf value=tint match="color colour temperature gammastep"} Tint''
     "{heading red icon=fapoweroff} System"
   ] ++ lib.optional laptop
     ''{icon=fabattery3 value=power-profile match="battery performance cpu"} Power profile''
@@ -722,6 +731,55 @@ let
   };
 
   ##########################################################################
+  # Sliders: brightness, volume, tint
+  ##########################################################################
+
+  # `instantmenu slide` instead of a list: drag it, or use the arrow keys,
+  # and --command runs on every change, live, so there is nothing to
+  # "confirm" -- Return and Escape both just close the slider.  The value it
+  # opens on is the current one, so opening it never itself changes anything
+  # (dotfiles/instantmenu/config.toml is still where the font and colours
+  # come from; slide mode reads the same file).
+  sixos-brightness = p.writeShellApplication {
+    name = "sixos-brightness";
+    runtimeInputs = with p; [ brightnessctl gawk ] ++ [ instantmenu ];
+    text = ''
+      current=$(brightnessctl -m | awk -F, '{gsub("%", "", $4); print $4}')
+      instantmenu slide -p brightness --min 1 --max 100 --value "$current" \
+        --command 'brightnessctl set {}%' >/dev/null || true
+    '';
+  };
+
+  # The default sink, the same way; -l 1.5 matches the XF86 volume keys in
+  # ../session.nix, which let it go up to 150%.
+  sixos-volume = p.writeShellApplication {
+    name = "sixos-volume";
+    runtimeInputs = with p; [ wireplumber gawk ] ++ [ instantmenu ];
+    text = ''
+      current=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{printf "%d", $2 * 100}')
+      instantmenu slide -p volume --min 0 --max 150 --value "$current" \
+        --command 'wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ {}%' >/dev/null || true
+    '';
+  };
+
+  # Colour temperature in kelvin, warmer (less blue) toward 2500.  `-O TEMP`
+  # is gammastep's one-shot mode: set the gamma ramps once and exit, no
+  # daemon, no latitude/longitude needed (that's only for its automatic
+  # day/night mode, which nothing here starts).  `-P` clears the existing
+  # ramps first, so dragging the slider back and forth doesn't compound.
+  # Unlike brightness and volume there is no "current temperature" to read
+  # back, so this always opens at 6500 -- gammastep's neutral value, the
+  # same as no adjustment at all -- rather than guess at a saved one.
+  sixos-tint = p.writeShellApplication {
+    name = "sixos-tint";
+    runtimeInputs = [ p.gammastep instantmenu ];
+    text = ''
+      instantmenu slide -p tint --min 2500 --max 6500 --value 6500 \
+        --command 'gammastep -P -O {}' >/dev/null || true
+    '';
+  };
+
+  ##########################################################################
   # The session: locking, idling, and the three things that need root
   ##########################################################################
 
@@ -954,7 +1012,9 @@ let
     name = "sixos-menu";
     runtimeInputs = [
       instantmenu sixos-launcher sixos-run sixos-open sixos-clipboard
-      sixos-emoji sixos-windows sixos-layout sixos-session
+      sixos-emoji sixos-windows sixos-layout
+      sixos-brightness sixos-volume sixos-tint
+      sixos-session
     ]
     ++ lib.optional keepassxc sixos-pass
     ++ lib.optional laptop sixos-power-profile;
@@ -969,6 +1029,9 @@ let
         kaomoji)       exec sixos-emoji kaomoji ;;
         windows)       exec sixos-windows ;;
         layout)        exec sixos-layout ;;
+        brightness)    exec sixos-brightness ;;
+        volume)        exec sixos-volume ;;
+        tint)          exec sixos-tint ;;
         session)       exec sixos-session ;;
       ${lib.optionalString keepassxc "  pass)          exec sixos-pass ;;"}
       ${lib.optionalString laptop "  power-profile) exec sixos-power-profile ;;"}
@@ -990,6 +1053,9 @@ let
     sixos-emoji
     sixos-windows
     sixos-layout
+    sixos-brightness
+    sixos-volume
+    sixos-tint
     sixos-session
     sixos-lock
     sixos-power-do
