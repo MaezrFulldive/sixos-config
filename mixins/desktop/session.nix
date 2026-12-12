@@ -23,6 +23,7 @@
 
 let
   p = desktop-pkgs;
+  pk = import ./packages.nix { inherit lib p; };   # mango 0.16.1, hexecute
   dbus = p.dbus;
   sw = "/run/current-system/sw";
 
@@ -94,7 +95,7 @@ let
   # inherit it.
   mango = p.symlinkJoin {
     name = "mango-with-libudev-zero";
-    paths = [ p.mangowc ];
+    paths = [ pk.mangowc ];
     nativeBuildInputs = [ p.makeWrapper ];
     postBuild = ''
       wrapProgram $out/bin/mango \
@@ -105,6 +106,87 @@ let
         sed 's|^Exec=mango$|Exec=mango-session|' "$(readlink -f "$f")" > "$f.new"
         mv "$f.new" "$f"
       done
+    '';
+  };
+
+  # What a gesture does.  Hexecute runs its commands with `sh -c`, and lisgd
+  # cuts its command at the first comma, so both call this: it is also the
+  # name to teach Hexecute (`hexecute --learn "sixos-gesture keyboard"`, or
+  # sixos-hexecute-learn).
+  sixos-gesture = p.writeShellApplication {
+    name = "sixos-gesture";
+    runtimeInputs = with p; [ procps util-linux wireplumber ] ++ [ pk.hexecute pk.mangowc ];
+    text = ''
+      case "''${1:-}" in
+        workspace-left)  mmsg dispatch viewtoleft,0 ;;
+        workspace-right) mmsg dispatch viewtoright,0 ;;
+        overview)        mmsg dispatch toggleoverview ;;
+        hexecute)        flock -n "$XDG_RUNTIME_DIR/hexecute.lock" hexecute ;;
+        keyboard)        pkill -RTMIN -x wvkbd-mobintl ;;
+        volume-up)       wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+        volume-down)     wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+        mute)            wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+        *) echo "usage: sixos-gesture workspace-left|workspace-right|overview|hexecute|keyboard|volume-up|volume-down|mute" >&2; exit 2 ;;
+      esac
+    '';
+  };
+
+  # Started by mango (exec-once, so it has mango's environment): the
+  # on-screen keyboard (hidden; `sixos-gesture keyboard` shows and hides it)
+  # and, for each touchscreen, lisgd with the edge swipes:
+  #   in from the right   next workspace      in from the left   previous
+  #   in from the bottom  overview            in from the top    Hexecute
+  # A touchscreen is an input device that is "direct" (a screen, not a pad),
+  # reports multitouch positions, and isn't a pen.
+  sixos-touch = p.writeShellApplication {
+    name = "sixos-touch";
+    runtimeInputs = with p; [ wvkbd lisgd procps coreutils ] ++ [ sixos-gesture ];
+    text = ''
+      # a previous session's, if mango was killed
+      pkill -x lisgd || true
+      pkill -x wvkbd-mobintl || true
+
+      wvkbd-mobintl --hidden -L 300 --fn "Iosevka 18" &
+
+      for ev in /sys/class/input/event*; do
+        d=$ev/device
+        [ -r "$d/properties" ] && [ -r "$d/capabilities/abs" ] && [ -r "$d/capabilities/key" ] || continue
+        props=$(cat "$d/properties")
+        abs=$(cat "$d/capabilities/abs")
+        read -ra key <<< "$(cat "$d/capabilities/key")"
+        # INPUT_PROP_DIRECT is bit 1; ABS_MT_POSITION_X is bit 53 (the last word)
+        (( (0x$props & 2) != 0 )) || continue
+        (( ((0x''${abs##* } >> 53) & 1) == 1 )) || continue
+        # BTN_TOOL_PEN is bit 320: bit 0 of the sixth word from the right
+        n=''${#key[@]}
+        if (( n > 5 )) && (( (0x''${key[n-6]} & 1) == 1 )); then continue; fi
+
+        lisgd -d "/dev/input/$(basename "$ev")" \
+          -g "1,RL,R,*,R,sixos-gesture workspace-right" \
+          -g "1,LR,L,*,R,sixos-gesture workspace-left" \
+          -g "1,DU,B,*,R,sixos-gesture overview" \
+          -g "1,UD,T,*,R,sixos-gesture hexecute" &
+      done
+      wait
+    '';
+  };
+
+  # Teach Hexecute the shapes for sixos-gesture's commands: it opens once per
+  # command; draw its shape three times.  They are saved in
+  # ~/.config/hexecute/gestures.json (a file of yours: copy it into
+  # dotfiles/ of sixos-config to keep it with the rest).
+  sixos-hexecute-learn = p.writeShellApplication {
+    name = "sixos-hexecute-learn";
+    runtimeInputs = [ pk.hexecute sixos-gesture ];
+    text = ''
+      if [ $# -eq 0 ]; then
+        set -- keyboard overview workspace-left workspace-right volume-up volume-down mute
+      fi
+      for g in "$@"; do
+        echo "Draw the shape for '$g' three times."
+        hexecute --learn "sixos-gesture $g"
+      done
+      hexecute --list
     '';
   };
 
@@ -146,6 +228,12 @@ let
     bind=NONE,Print,spawn,sixos-screenshot
     bind=SHIFT,Print,spawn_shell,grim - | wl-copy
 
+    # the touchscreen: taps become clicks in programs that don't take touch;
+    # the keyboard and the edge swipes start with mango (sixos-touch above)
+    touch_enable=1
+    touch_enable_mouse_emulation=1
+    exec-once=sixos-touch
+
     # volume and brightness keys
     bind=NONE,XF86AudioRaiseVolume,spawn,wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+
     bind=NONE,XF86AudioLowerVolume,spawn,wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
@@ -156,7 +244,7 @@ let
   '';
 
   mango-config = p.runCommand "mango-config.conf" { } ''
-    cat ${p.mangowc.src}/assets/config.conf > $out
+    cat ${pk.mangowc.src}/assets/config.conf > $out
     printf '\n# clipboard, screenshots, media keys (sixos-config: mixins/desktop)\nsource=/etc/mango/sixos.conf\n' >> $out
   '';
 
@@ -197,7 +285,10 @@ in
     xdg-config      # first: its mango-portals.conf wins over mango's own
     mango
     sixos-screenshot
+    sixos-gesture sixos-touch sixos-hexecute-learn
+    pk.hexecute
   ] ++ (with p; [
+    wvkbd lisgd             # on-screen keyboard, edge swipes (see sixos-touch)
     foot                    # terminal   (Alt+Return)
     rofi                    # launcher   (Alt+Space)
     mesa                    # GPU drivers

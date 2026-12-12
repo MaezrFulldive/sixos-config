@@ -7,6 +7,15 @@
 # Fonts: DejaVu, Noto (with emoji) and Iosevka, which is the `monospace`
 # font (foot's, and every other terminal's and editor's that asks for it).
 #
+# Touchscreen (mango 0.16.1, ./packages.nix): touches work, taps become clicks
+# in programs without touch support, and on a touchscreen ./session.nix
+# starts an on-screen keyboard (wvkbd, hidden) and these edge swipes (lisgd):
+#   in from the right   next workspace      in from the left   previous one
+#   in from the bottom  mango's overview    in from the top    Hexecute
+# Hexecute (draw a shape, it runs a command): teach it the shapes with
+# `sixos-hexecute-learn`; they run `sixos-gesture keyboard | overview |
+# workspace-left | workspace-right | volume-up | volume-down | mute`.
+#
 # Add a browser with the firefox and/or qutebrowser mixins.  Firefox is the
 # default browser when the host has it, else qutebrowser.
 #
