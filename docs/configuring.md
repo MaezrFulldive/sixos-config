@@ -44,7 +44,7 @@ for the last step:
 
 | | does | the same by hand |
 | --- | --- | --- |
-| `switch` | switch the running system (starting the services the configuration adds, restarting the ones whose configuration changed, stopping the ones it drops), and boot it from now on | `doas ./result/bin/deploy` |
+| `switch` | switch the running system (starting the services the configuration adds, stopping the ones it drops; see below for the ones it *changes*), and boot it from now on | `doas ./result/bin/deploy` |
 | `boot` | boot it from the next boot on; the running system is untouched | `doas ./result/bin/nextboot` |
 | `test` | switch the running system only; a reboot goes back | `doas ./result/bin/activate` |
 | `dry-activate` | show which services would start, stop or restart | `doas ./result/bin/dry-activate` |
@@ -61,6 +61,22 @@ file, say: `sixos-rebuild switch` then says there is no
 `hosts/<old name>.nix` and lists the host files there are. Switch once with
 `--host <new name>`; the machine takes that name at the next boot (the
 `set-hostname` service), and plain `sixos-rebuild switch` finds it again.
+
+**A service whose configuration changed keeps running with the old one.**
+`s6-rc-update` restarts a service only if it disappeared, changed type
+(oneshot/longrun), or depends on something that did -- a new `run` script is
+not one of its triggers. The live definition *is* swapped, so the next start
+uses it, but the running process does not. Restart it yourself:
+
+```sh
+doas s6-svc -r /run/service/fprintd       # a longrun
+doas s6-rc -d change NAME && doas s6-rc -u change NAME   # a oneshot
+```
+
+That is what left the dbus-daemon on an old configuration, and with it the
+fprintd and polkitd restart loop further down. It also means your mango
+session survives a `switch` that changes ly: the new ly only takes effect at
+the next boot.
 
 If a change breaks booting, pick **"sixos (fallback)"** in GRUB: it is the
 system you booted before the last `switch`/`boot`.

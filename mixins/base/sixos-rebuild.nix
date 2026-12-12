@@ -30,8 +30,10 @@ desktop-pkgs.writeShellScriptBin "sixos-rebuild" ''
                   e.g. your own clone of sixos-config, to try a change
 
   Run it as your user: it builds as you and asks doas for the steps that
-  need root.  If ly changed, `switch` restarts it, which ends your mango
-  session: use `boot` and reboot instead.
+  need root.  A service whose configuration only changed is not restarted
+  (s6-rc-update does not do that), so a switch leaves it running the old
+  one and your mango session survives: restart it with
+  `doas s6-svc -r /run/service/NAME`, or reboot.
   EOF
   }
   die() { echo "sixos-rebuild: $*" >&2; exit 1; }
