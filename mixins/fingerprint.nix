@@ -81,6 +81,12 @@ let
   '';
 in
 assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin needs the network mixin (for the D-Bus system bus)";
+
+# A list, not `that // lib.optionalAttrs ...`: `//` merges one level deep, so
+# a right-hand `targets` replaces the left-hand one whole, taking
+# targets.fprintd, targets.polkit and the dbus packages with it.  Each
+# element of a list is applied as its own infusion, which merges properly.
+[
 {
   # fprintd-enroll and friends; fprintd's and polkit's share/polkit-1
   # (the actions, our rule); pkcheck, pkaction
@@ -106,7 +112,8 @@ assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin ne
     debug = settings.fingerprint-debug or false;
   };
 }
-// lib.optionalAttrs (has-mixin "desktop") {
+
+(lib.optionalAttrs (has-mixin "desktop") {
   extra-configuration-links."etc/pam.d/ly".__assign = pam-ly;
 
   # Let ly submit an empty password, which is what reaches the fingerprint
@@ -124,4 +131,5 @@ assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin ne
   # `// s` so a host that sets allow_empty_password in its own ly-settings
   # still wins.
   targets.ly.__input.settings = s: { allow_empty_password = true; } // s;
-}
+})
+]
