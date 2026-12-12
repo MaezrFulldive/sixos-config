@@ -31,6 +31,31 @@ let
 
   pam-unix = import ./pam-unix.nix;
 
+  # The Nix this machine builds with: the nix-daemon's, and the `nix` in
+  # $PATH, so the two can't drift apart.  It comes from the desktop
+  # nixpkgs, which is a current NixOS release, and not from the base one,
+  # whose Nix is 2.18 (from 2023).
+  #
+  # Nix has to be new enough for the nixpkgs it builds.  Today's nixpkgs
+  # builds every package with `__structuredAttrs`, where the build reads
+  # its variables from a file whose name Nix passes in $NIX_ATTRS_SH_FILE.
+  # Nix 2.3 -- what sixos's nix-daemon service runs unless it is given a
+  # package -- never sets it, so $stdenv is empty and the build dies on its
+  # first line:
+  #
+  #   source-stdenv.sh: line 2: /setup: No such file or directory
+  #
+  # Nothing of this shows while every package comes from the binary cache,
+  # which is why the machine looked fine until the desktop mixin needed
+  # builds of its own (mango 0.16, Hexecute) and `sixos-rebuild switch`
+  # started failing.  2.18 sets the variable and would be enough for that,
+  # but it already needs humouring elsewhere (lib/sources.nix fetches all
+  # refs because old Nix reads a `ref` as a branch name), and the next
+  # nixpkgs release could raise the bar again.  Following the desktop pin
+  # keeps Nix as new as the nixpkgs it has to build, and it comes prebuilt
+  # from cache.nixos.org.
+  nix-package = desktop-pkgs.nix;
+
   locale-env = import ./locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8");
 in
 [{
@@ -67,7 +92,8 @@ in
     paths =
       tools-before-busybox
       # required by sixos itself
-      ++ (with pkgs; [ busybox s6 s6-rc doas nix bashInteractive ])
+      ++ (with pkgs; [ busybox s6 s6-rc doas bashInteractive ])
+      ++ [ nix-package ]            # `nix`, `nix-build`, `nix-shell` (above)
       ++ [ sixos-rebuild ]
       ++ [ desktop-pkgs.chrony ]    # chronyc tracking: is the clock right?
       ++ settings.packages desktop-pkgs;
@@ -271,15 +297,12 @@ in
     passthru.after = [ host.targets.mounts."" ];
   };
 
-  # The nix-daemon does the downloading and building for `nix-build` run as
-  # a user.  sixos's service runs Nix 2.3 by default, which can't build
-  # today's nixpkgs ("/setup: No such file or directory", then it crashes:
-  # "unexpected end-of-file"); that only shows once something isn't in the
-  # binary cache (Claude Code, Discord, the fingerprint driver), so it runs
-  # the system's own Nix (`nix --version`).  It is started before /etc/ssl
-  # may exist, so tell it where the certificates are.
+  # The nix-daemon does the downloading and building for every `nix-build`
+  # run as a user, so it -- not the `nix` in $PATH -- decides whether a
+  # build works: it runs nix-package (see above).  It is started before
+  # /etc/ssl may exist, so tell it where the certificates are.
   targets.nix-daemon.__assign = host.services.nix-daemon {
-    package = pkgs.nix;
+    package = nix-package;
     options.ssl-cert-file = ca-file;
   };
 
