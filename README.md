@@ -78,7 +78,7 @@ pinned:
 | what | from | pinned revision |
 | ---- | ---- | --------------- |
 | sixos | [codeberg.org/amjoseph/sixos](https://codeberg.org/amjoseph/sixos) `master` | [`26c564b4b4c1`](https://codeberg.org/amjoseph/sixos/commit/26c564b4b4c1957259b065636e71f4ef87da0295) |
-| kernel, firmware, ly, mango, desktop | nixpkgs `nixos-26.05` | [`0dc498bfe49b`](https://github.com/NixOS/nixpkgs/commit/0dc498bfe49baeb18b0f9891e800b53bb2603193) |
+| kernel, firmware, ly, mango, desktop | nixpkgs `nixos-unstable` | [`a349d4b3ce42`](https://github.com/NixOS/nixpkgs/commit/a349d4b3ce421fa2a68b233bf13609665ebf0884) |
 | base system (s6, busybox, doas, nix) | nixpkgs, as pinned by sixos | [`38edd08881ce`](https://github.com/NixOS/nixpkgs/commit/38edd08881ce4dc24056eec173b43587a93c990f) |
 | fingerprint driver (mixins/fingerprint.nix) | [github.com/MaezrFulldive/thinkpadx280-fprintd](https://github.com/MaezrFulldive/thinkpadx280-fprintd) `main` | [`9d8a7c8ee39e`](https://github.com/MaezrFulldive/thinkpadx280-fprintd/commit/9d8a7c8ee39ed2c94eac4cd098a5163885d31090) |
 <!-- pins:end -->

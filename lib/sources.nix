@@ -32,8 +32,13 @@ let
     localSystem = "x86_64-linux";
     # Programs that aren't free software are refused unless listed here.
     config.allowUnfreePredicate = p: builtins.elem (p.pname or (builtins.parseDrvName p.name).name) [
-      "claude-code"   # mixins/dev.nix
-      "discord"       # mixins/apps.nix
+      "claude-code"               # mixins/dev.nix
+      "discord"                   # mixins/apps.nix
+      "discord-unwrapped"         # mixins/apps.nix
+      # mixins/art/septabee.nix's requireFile, named after the archive it
+      # asks for.  A septabee-archive setting with a newer file name needs
+      # its name added here too.
+      "septabee_linux_B_T33.7z"
     ];
     overlays = [ ];
   };

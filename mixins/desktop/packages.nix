@@ -21,7 +21,7 @@
 let
   wlroots = p.wlroots_0_20;
 
-  scenefx = (p.scenefx.override { wlroots_0_19 = wlroots; }).overrideAttrs (old: rec {
+  scenefx = (p.scenefx.override { wlroots_0_20 = wlroots; }).overrideAttrs (old: rec {
     version = "0.5";
     src = p.fetchFromGitHub {
       owner = "wlrfx";
@@ -32,7 +32,7 @@ let
     buildInputs = old.buildInputs ++ [ p.lcms2 ];   # new in 0.5 (colour management)
   });
 
-  mangowc = (p.mangowc.override { inherit scenefx; wlroots_0_19 = wlroots; }).overrideAttrs (old: rec {
+  mangowc = (p.mangowc.override { inherit scenefx; wlroots_0_20 = wlroots; }).overrideAttrs (old: rec {
     version = "0.16.1";
     src = p.fetchFromGitHub {
       owner = "mangowm";
