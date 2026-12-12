@@ -72,8 +72,28 @@ in
   #
   # This replaces the empty default mixins/base writes (which is there so
   # that `required` + `conf=` can't lock a soundless host out).
+  #
+  # `rtprio` is 99, the kernel's highest realtime priority
+  # (sched_get_priority_max(SCHED_FIFO)), and not the 95 that limits.conf
+  # examples usually show. A program does not have to settle for the
+  # ceiling it is given: Septabee's check runs `septabee-sounds
+  # --realtime-poke`, which calls
+  #
+  #   prlimit64(0, RLIMIT_RTPRIO, {rlim_cur=99, rlim_max=99})
+  #
+  # and reports "Realtime threads aren't allowed" when that fails. With the
+  # ceiling at 95 it does fail, with EPERM: raising a *hard* limit needs
+  # CAP_SYS_RESOURCE, which is the other half of the `setcap
+  # cap_sys_nice,cap_sys_resource` that Septabee suggests and which cannot
+  # work here (see above). At 99 the same call asks for the hard limit it
+  # already has, and lowering-or-keeping a hard limit needs no privilege at
+  # all, so it succeeds. Note this is not about whether a realtime thread
+  # can be *created*: `sched_setscheduler(SCHED_FIFO, 83)` already
+  # succeeded at 95. Only the poke failed, and the poke is what the setup
+  # screen reports. 99 is also what Fedora's and Ubuntu Studio's audio
+  # limits use, and nothing can ask for more.
   extra-configuration-links."etc/security/limits.conf".__assign = pkgs.writeText "limits-audio" ''
-    @_audio   -  rtprio     95
+    @_audio   -  rtprio     99
     @_audio   -  memlock    unlimited
   '';
 

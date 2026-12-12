@@ -269,7 +269,7 @@ own format (for libudev-zero), not that. Log out and back in and the new
 card is there.
 
 **Realtime audio.** This mixin also writes
-`/run/current-system/etc/security/limits.conf`, which raises `rtprio` to 95
+`/run/current-system/etc/security/limits.conf`, which raises `rtprio` to 99
 and `memlock` to unlimited for the `_audio` group. A low-latency audio
 thread (PipeWire's, JACK's, [Septabee](#art)'s) needs `SCHED_FIFO`, which
 the kernel grants to `CAP_SYS_NICE` *or* to a process whose `RLIMIT_RTPRIO`
@@ -279,6 +279,19 @@ inherited across `exec` and namespaces like any other process attribute, so
 they reach a program inside a `buildFHSEnv` sandbox, where file
 capabilities are dead (bubblewrap's user namespace costs it
 `PR_SET_NO_NEW_PRIVS`).
+
+`rtprio` is **99**, the kernel's maximum, where limits.conf examples
+usually show 95 — because a program need not settle for the ceiling it is
+handed. Septabee's check runs `septabee-sounds --realtime-poke`, which does
+`prlimit64(0, RLIMIT_RTPRIO, {99, 99})` and calls realtime unavailable if
+that fails. At a ceiling of 95 it fails with `EPERM`, since raising a
+*hard* limit needs `CAP_SYS_RESOURCE` — the other half of the `setcap
+cap_sys_nice,cap_sys_resource` Septabee suggests, which cannot work here.
+At 99 the same call asks for the hard limit it already has, and keeping a
+hard limit where it is needs no privilege. This is separate from whether a
+realtime thread can be created at all: `sched_setscheduler(SCHED_FIFO, 83)`
+succeeded even at 95. Only the poke failed, and the poke is what the setup
+screen reports.
 
 `pam_limits` is what applies the file, at login, from every PAM stack here
 ([`pam-unix.nix`](../mixins/base/pam-unix.nix),
