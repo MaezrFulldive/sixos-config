@@ -10,6 +10,7 @@ installing. These pages cover living with the result:
 | [Several machines](multiple-machines.md) | you want a second laptop or a desktop in this repository, with shared settings |
 | [Services, and what to do without systemd](services.md) | a program needs a daemon, or expects systemd, logind, udev or D-Bus |
 | [sixos for NixOS users](sixos-for-nixos-users.md) | you know NixOS and want to know what's different: no modules, *infusions* instead; hosts, services, targets |
+| [Roadmap](roadmap.md) | you want to know what's planned and why: the WireGuard hub, servers onto sixos, project sync, live dotfiles |
 
 The short version:
 
