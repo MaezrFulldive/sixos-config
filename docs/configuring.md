@@ -120,11 +120,13 @@ Add them to `packages` in the host's settings:
 `pkgs` is a current NixOS release (`nixos-26.05`). Search names on
 <https://search.nixos.org/packages>. Programs end up in
 `/run/current-system/sw/bin`, on everyone's `PATH`, as soon as
-`sixos-rebuild switch` finishes, and in rofi if they have a `.desktop`
-file. **The command isn't always the package's name**: helix is `hx`,
-ripgrep is `rg`. To see what a package installed:
+`sixos-rebuild switch` finishes, and in the launcher if they have a
+`.desktop` file. **The command isn't always the package's name**: helix is
+`hx`, ripgrep is `rg`. To see what a package installed:
 `ls $(nix-build /etc/sixos -A sources.desktop-pkgs.helix --no-out-link)/bin`.
-Terminal programs (helix, htop) open in foot when started from rofi.
+Terminal programs (helix, htop) open in foot when started from the launcher
+(their `.desktop` file says `Terminal=true`); a program with no `.desktop`
+file at all is what `sixos-run` is for.
 
 Programs several machines want go in a mixin of their own
 ([mixins.md](mixins.md#writing-a-mixin)).
@@ -153,9 +155,11 @@ defaults are made for ([`mixins/desktop/session.nix`](../mixins/desktop/session.
 | | | |
 | --- | --- | --- |
 | terminal | foot | `Alt+Return` |
-| launcher | rofi | `Alt+Space` |
+| launcher | `sixos-launcher` (instantmenu) | `Alt+Space` |
+| the whole menu | `sixos-menu`: the launcher, emoji, passwords, windows, layouts, the session ([`mixins/desktop/menu`](../mixins/desktop/menu/default.nix)) | `Super+A` |
 | screenshots | grim + slurp + wayfreeze, annotated in satty | `Print` (an area), `Shift+Print` (all, to the clipboard) |
 | clipboard | wl-clipboard (`wl-copy`, `wl-paste`), wl-clip-persist, cliphist | `Super+V`: history |
+| locking and idling | swaylock, started by `sixos-lock` or after `menu-idle` minutes by swayidle | `Super+Shift+X`, `Super+X`: the session menu |
 | sound | PipeWire, WirePlumber, pipewire-pulse; the cards come from the [`sound`](../mixins/sound.nix) mixin | volume keys; `wpctl status` |
 | portals | xdg-desktop-portal with the wlr (screenshots, screen sharing) and gtk (file pickers) backends | |
 | passwords for programs | gnome-keyring (it asks for a keyring password the first time a program stores one) | |

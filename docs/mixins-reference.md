@@ -25,6 +25,9 @@ All of them are optional except `username`, and they all go in the
 | `ignored-sound-cards` | `sound` | `[ "pcsp" ]` | sound cards to keep out of the sound graph, named as `/proc/asound/cards` lists them; the PC speaker (`pcsp`) is a real ALSA card and would turn up as a second sink that beeps, so it is ignored by default |
 | `session-commands` | `desktop` | `[ ]` | programs started with your session, stopped with it: `[ "waybar" ]` |
 | `ly-settings` | `desktop`, `dotfiles` | `{ }` | extra `/etc/ly/config.ini`; wins over the `dotfiles` look |
+| `menu-laptop` | `desktop` | `true` | include the menu utilities only a laptop wants (the power profiles); `false` on a machine with no battery (see [the menu](#the-menu)) |
+| `menu-idle` | `desktop` | `{ lock = 10; screen-off = 12; }` | minutes before the screen locks and before the screens turn off; `0` turns one of them off |
+| `menu-keepassxc-database` | `desktop` | `null`: the first `.kdbx` under your home directory | which database `sixos-pass` opens |
 | `touchscreen-keyboard` | `touchscreen` | `{ }`: wvkbd's own size, the full width of the screen | the on-screen keyboard, for the screen it is drawn on: `{ side-margin = 165; height = 240; font = "Iosevka 18"; }` (see [below](#touchscreen)) |
 | `touchscreen-corner-size` | `touchscreen` | `44` | how many pixels square the top-left corner key is |
 | `dotfiles` | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | which programs' files each user gets: `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
@@ -33,7 +36,9 @@ All of them are optional except `username`, and they all go in the
 
 The defaults of the three that several mixins share (`uid`, `packages`,
 `session-commands`) are in [`lib/make-host.nix`](../lib/make-host.nix); the
-rest are read with `or` by the one mixin that uses them.
+rest are read with `or` by the one mixin that uses them. Two of them check
+what they are given, since a misspelled *attribute* of a settings attrset
+would otherwise be silent: `touchscreen-keyboard` and `menu-idle`.
 
 There is no type checking. A setting no mixin reads is simply ignored, so a
 typo is silent — unlike a misspelled *attribute* of a host file (only
@@ -50,7 +55,7 @@ Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 | `boot-uefi` | `esp-modules` |
 | `network` | `dbus` `wpa-supplicant` `networkmanager` (and it **removes** sixos's default `dnscache`) |
 | `sound` | `sound-cards` |
-| `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` |
+| `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` `power-profile` (with `menu-laptop`) |
 | `touchscreen` | none: programs and one `/etc/mango` file; everything of its own is started by mango, not by s6 |
 | `dotfiles` | `dotfiles` (and it changes `ly`) |
 | `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
@@ -265,7 +270,9 @@ card is there.
 ## `desktop`
 
 [`mixins/desktop/default.nix`](../mixins/desktop/default.nix) ·
-[`session.nix`](../mixins/desktop/session.nix)
+[`session.nix`](../mixins/desktop/session.nix) ·
+[`packages.nix`](../mixins/desktop/packages.nix) ·
+[`menu/`](../mixins/desktop/menu/default.nix)
 
 The [ly](https://codeberg.org/fairyglade/ly) login screen on tty1, which
 starts the [mango](https://github.com/DreamMaoMao/mangowc) Wayland
@@ -276,6 +283,9 @@ mixin a machine boots to a text login.
 | --- | --- | --- |
 | `session-commands` | `[ ]` | programs started when you log in and killed when mango exits: `[ "waybar" ]` ([services.md](services.md#programs-that-run-with-your-session)) |
 | `ly-settings` | `{ }` | extra `/etc/ly/config.ini` ([`res/config.ini`](https://codeberg.org/fairyglade/ly) lists them all) |
+| `menu-laptop` | `true` | include the menu utilities only a laptop wants: the power profiles, and the `power-profile` target that makes them writable without root. `false` on a machine with no battery: no `Super+B`, no power profile entry in `sixos-menu`, nothing of it in `sw` |
+| `menu-idle` | `{ lock = 10; screen-off = 12; }` | minutes of nothing happening before the screen locks and before the screens turn off. `0` turns one of them off; both `0` and mango doesn't start `sixos-idle` at all. A misspelled attribute is an error |
+| `menu-keepassxc-database` | `null` — the first `.kdbx` under your home directory | which database `sixos-pass` opens |
 
 **The session.** There is no systemd and no logind, so nothing would give
 you a session bus or user services. `mango-session` does it instead: it
@@ -313,8 +323,9 @@ libudev-zero ahead of the real libudev for everything it starts, and
 libudev-zero cannot see a card, so leaving it in would leave the session
 silent.
 
-**What's in the session:** `foot` (terminal, Alt+Return), `rofi`
-(launcher, Alt+Space), mesa, the portals (`xdg-desktop-portal` with the
+**What's in the session:** `foot` (terminal, Alt+Return),
+`instantmenu` with the utilities made of it ([the menu](#the-menu), below),
+mesa, the portals (`xdg-desktop-portal` with the
 `-wlr` and `-gtk` backends), `mako` and `libnotify` (notifications — the
 first `notify-send` starts mako, it needs no entry anywhere), `cliphist`
 and `wl-clip-persist`, `gnome-keyring` with `gcr_4` and `libsecret`,
@@ -331,7 +342,6 @@ that file adds what mango's defaults don't have:
 | --- | --- |
 | `Print` | freeze the screen, select an area, annotate it in satty; saved to `~/Pictures/Screenshots`, Ctrl+C copies |
 | `Shift+Print` | the whole screen, straight to the clipboard |
-| `Super+V` | pick an older clipboard entry (cliphist through rofi) |
 | volume, mute, mic mute, brightness | `wpctl` and `brightnessctl` |
 
 Plus three `exec-once` lines: `dbus-update-activation-environment` (so the
@@ -344,6 +354,15 @@ there is one more line at the end, `source=/etc/mango/touchscreen.conf`,
 which is all that mixin needs from this one. If you copy the config to
 `~/.config/mango/`, keep the `source=` line and all of this keeps working
 and keeps updating.
+
+`sixos.conf` also `source=`s `/etc/mango/menu.conf`, which is where the
+menu's keys live ([the menu](#the-menu)). A `bind` of your own *after* that
+`source=` line wins over it, which is how
+[`dotfiles/mango/config.conf`](../dotfiles/mango/config.conf) keeps
+`Super+V` for something else. mango's own default config names rofi in two
+places (the `Alt+Space` bind and two `layerrule`s); both are rewritten as
+`/etc/mango/config.conf` is built, since a later `source=` could only *add*
+a second `Alt+Space` and mango would then run both.
 
 **Fonts:** DejaVu, Noto with colour emoji, Iosevka, and the Nerd Fonts
 symbols-only font for icons next to any font. A `fontconfig` alias makes
@@ -363,6 +382,164 @@ qutebrowser, video and audio go to mpv).
 | `ly` | the login screen on tty1. mango is the only session offered (ly's built-in "shell" and "xinitrc" entries are turned off; tty2 has a console login if you want a plain shell), and you are the default user. Starts after `seatd`, `run-user`, `pam-helpers`, and `sound-cards` too when the host has the [`sound`](#sound) mixin, so a session never starts PipeWire before the cards are visible to it |
 | `keyring-wrapper` | links `gnome-keyring-daemon` into `/run/wrappers/bin`, where nixpkgs' gnome-keyring starts it over D-Bus. NixOS puts a capability wrapper there; a plain link just means the keyring can't keep secrets out of swap, which is zram here, so in RAM anyway |
 | `backlight` | gives `_video` write access to `/sys/class/backlight/*/brightness`, so the brightness keys and `brightnessctl` work. Elsewhere this is a udev rule. It waits up to ten seconds, because the GPU driver may create the backlight a little after boot |
+| `power-profile` | the same for the three files that say how hard the CPU may work — `/sys/firmware/acpi/platform_profile` and each policy's `scaling_governor` and `energy_performance_preference` — so `sixos-power-profile` needs no root. Only with `menu-laptop` |
+
+## The menu
+
+[`mixins/desktop/menu/default.nix`](../mixins/desktop/menu/default.nix) ·
+[`desktop-entries.awk`](../mixins/desktop/menu/desktop-entries.awk) ·
+[`emoji-items.awk`](../mixins/desktop/menu/emoji-items.awk) ·
+[`kaomoji.txt`](../mixins/desktop/menu/kaomoji.txt) · part of `desktop`
+
+[instantmenu](https://github.com/instantOS/instantMENU) (5.2.4, built in
+[`packages.nix`](../mixins/desktop/packages.nix); nixpkgs has no package for
+it) reads items on stdin and prints the chosen one on stdout, like dmenu,
+and draws itself on mango through `wlr-layer-shell` — no XWayland, no
+toolkit. It is the only menu here, and everything below is a small program
+that pipes items into it. rofi is gone.
+
+The items are [marked up](../mixins/desktop/menu/default.nix): one leading
+`{...}` block per line carries `value=` (what the menu prints, instead of
+the label), `match=` (extra words a search finds the item by), `icon=` (a
+Nerd Fonts icon — `instantmenu icons search power` lists the names),
+`heading`, and a colour. Anything malformed in that block — an unknown
+attribute, an unresolved icon, an *empty* `match=` or `value=` — makes the
+whole line literal rather than an error, so a utility either builds its
+items with `awk`/`jq` that cannot produce one, or hands instantmenu a file
+built at rebuild time. `instantmenu skill`, `--help` and `man instantmenu`
+are the rest of it.
+
+| utility | key | what it does |
+| --- | --- | --- |
+| `sixos-menu` | `Super+A` | every utility below, in one menu |
+| `sixos-launcher` | `Alt+Space`, `Super+Shift+Return` | the `.desktop` programs, the ones you pick most often first (instantmenu's `--frecency-cache`, in `~/.cache/instantmenu`). Typing something that matches nothing is refused |
+| `sixos-run` | | any program on `PATH`, by name (`instantmenu_path` lists them), for the ones with no `.desktop` file |
+| `sixos-open [FILE]` | `Super+Shift+O` | open a file with a program you pick: the ones whose `MimeType=` claims the file's type first, then every other program. With no argument it asks for a path (`~/` is expanded) |
+| `sixos-clipboard` | `Super+V` | an older clipboard entry, out of cliphist |
+| `sixos-emoji` | `Super+E` | an emoji: copied, and typed into the window that had the keyboard (`wtype`). `Alt+C` only copies |
+| `sixos-emoji kaomoji` | `Super+Shift+E` | the same for `¯\_(ツ)_/¯` and the hundred others in [`kaomoji.txt`](../mixins/desktop/menu/kaomoji.txt) |
+| `sixos-pass` | `Super+K` | a KeePassXC entry's password on the clipboard for 45 seconds; `Alt+U` copies the user name. Only on a host with the [`apps`](#apps) mixin, which is where KeePassXC comes from |
+| `sixos-windows` | `Super+W` | jump to a window, the ones hidden in the scratchpad included; hide the focused one, or toggle the scratchpad |
+| `sixos-layout` | `Super+S` | save which workspace every window is on under a name, and put it back later. `Alt+D` in the menu deletes one |
+| `sixos-session` | `Super+X` | lock, log out, suspend, reboot, power off — the last three ask again first |
+| `sixos-lock` | `Super+Shift+X` | the screen locker (swaylock), in dotfiles/mango's colours |
+| `sixos-power-profile` | `Super+B` | performance / balanced / power saver, with the battery in the heading. Only with `menu-laptop` |
+| `sixos-idle` | | started by mango: locks the screen and turns the screens off after `menu-idle` minutes |
+| `sixos-desktop` | | not a menu: it reads the `.desktop` files for the three utilities that need them |
+
+Each one is its own program on `PATH`, so they all work from a terminal
+too, and `sixos-menu` only runs the others. The keys are
+`/etc/mango/menu.conf`, which `/etc/mango/sixos.conf` `source=`s.
+
+**`.desktop` files** are read in one place, by `sixos-desktop`:
+`sixos-desktop list` writes one tab-separated line per program found in
+`XDG_DATA_DIRS` (path, name, `Exec`, `Terminal`, whether it asks to be
+listed, `MimeType`, `StartupWMClass`, and the words a search should match),
+and `sixos-desktop exec FILE [ARG]` starts one. Only the `[Desktop Entry]`
+section is read, and only its unlocalised keys; the first file with a given
+name wins, which is XDG's own rule for the same program installed twice.
+`Exec=`'s field codes (`%f`, `%u`, `%i` ...) are dropped and the file is
+passed as one more argument instead of being substituted in, so a path with
+a space in it stays one argument; `Terminal=true` puts `$TERMINAL` in front;
+and everything is started with `setsid`, so it outlives the menu that
+started it. (nixpkgs' `dex` can start a `.desktop` file but cannot list
+them, cannot open a file with one, and would need `--term` here anyway.)
+
+**Emoji and kaomoji** are items built once per rebuild, not each time the
+menu opens. The emoji come from Unicode's `emoji-test.txt`, pinned by hash
+like any other source; `emoji-items.awk` keeps the fully-qualified
+characters, puts the group in `match=` so a search for "food" or "flag"
+works, and leaves out the skin-tone variants (2000 of the 5000 lines; one
+line of the awk program brings them back). The kaomoji are
+`name<TAB>kaomoji` in a file you can add to. Both go through `value=`, which
+is the one place instantmenu's markup needs escaping — a backslash escapes
+the next character inside a quoted value, and `¯\_(ツ)_/¯` is full of
+backslashes — so the generators double every backslash and quote.
+
+**`sixos-pass`** never opens KeePassXC: `keepassxc-cli` reads the database
+password on stdin when stdin isn't a terminal, which is what lets
+instantmenu's `--password` prompt ask for it. The password goes to the
+clipboard, and then: `cliphist delete-query` takes it straight back out of
+the clipboard history (the session stores *every* copy, which would keep it
+for good), and after 45 seconds the clipboard is cleared — unless something
+else has been copied since, which is already a clipboard without the
+password in it.
+
+**`sixos-windows`** and **`sixos-layout`** talk to mango over its IPC
+socket (`mmsg get all-clients`, `mmsg dispatch ...`, `jq`). A window is
+brought back with `focusid client,<id>`, which also takes it out of the
+scratchpad — mango's own `restore_minimized` always restores the last
+window hidden, whichever one you ask for.
+
+A layout is a file of tab-separated lines in
+`~/.local/share/sixos/layouts/<name>`, so it can be read and edited by hand
+and kept with your dotfiles:
+
+```
+active  2
+layout  1  tile
+client  1  foot   tile   0  0  1280  720  /run/current-system/sw/share/applications/foot.desktop
+client  2  krita  float  40 60 1200  800  -
+```
+
+Saving writes which workspace was in view, each workspace's mango layout
+(by name — mango reports a symbol, which goes back through `mmsg get
+layouts`), and every window's workspace, floating state, geometry and the
+`.desktop` file that would start it again (found by `StartupWMClass` or by
+the file's name matching the window's `appid`; `-` when there is none).
+Restoring sets each workspace's layout, then places every window: a running
+one is moved with `tagsilent`, and one that isn't running is started and
+waited for, up to fifteen seconds. Two windows of the same program don't
+both end up on the first one's workspace — each window is used once. A
+floating window only needs `movewin` and `resizewin`, since `movewin` makes
+a tiled window float by itself.
+
+The client lines are saved sorted by workspace, because of mango's
+`tag_gather` (`1` in [`dotfiles/mango/config.conf`](../dotfiles/mango/config.conf)):
+with it, occupied workspaces are compacted to 1..k every time a window
+moves, so a window sent to workspace 5 while only 1 and 2 are in use lands
+on 3. Both saving and restoring see the same compacted numbers, and filling
+the workspaces in ascending order is what makes the result match the file.
+Restoring is best-effort either way: a program that doesn't start leaves a
+gap, and with `tag_gather` the windows after it move up into it.
+
+**Power off, reboot and suspend** need root: s6's shutdown fifo and
+`/sys/power/state` are root's alone. `sixos-power-do` asks `doas` for
+itself when it isn't root, and the mixin adds one `doas` rule per action —
+`permit nopass`, since ly's F1 and F2 already power the machine off and
+reboot it without a password. The rules name
+`/run/current-system/sw/bin/sixos-power-do` because doas compares the
+command it is given with the rule letter for letter (it doesn't resolve the
+path), and they spell out the argument too, since `cmd` on its own would
+allow any. Suspend is `mem` into `/sys/power/state`, the kernel's own way
+in with no logind to ask.
+
+**Locking and idling.** swaylock checks your password through
+`/etc/pam.d/swaylock`, which this mixin writes from the same `pam-unix`
+file as ly and doas (and it needs the base mixin's `pam-helpers` target,
+whose `unix_chkpwd` is what actually reads `/etc/shadow`). `sixos-idle` is
+swayidle with two timeouts: `sixos-lock`, and `wlopm --off '*'` with an
+`--on` on resume. mango implements both protocols that needs —
+`ext-idle-notify`, which is how swayidle knows you stopped, and
+`wlr-output-power-management`, which is how wlopm turns a screen off.
+There is no `before-sleep`: that works through logind's `PrepareForSleep`
+signal, so `sixos-session` locks the screen itself before it suspends.
+
+**The power profiles** are three sysfs writes, not
+power-profiles-daemon (which wants logind and polkit):
+`/sys/firmware/acpi/platform_profile` where the firmware has one (newer
+ThinkPads; the X280 has none), and each CPU policy's `scaling_governor` and
+`energy_performance_preference` — with `intel_pstate`, the latter is what
+actually decides how freely the machine turbos. The `power-profile` target
+is what makes those files writable by `_video`; without it running, the
+menu says so instead of failing quietly.
+
+**The look** is `~/.config/instantmenu/config.toml`, which is
+[`dotfiles/instantmenu`](../dotfiles/instantmenu/config.toml) on a host with
+the [`dotfiles`](#dotfiles) mixin: Iosevka and this repo's mango colours.
+The utilities pass only the shape they need (how many lines, a prompt), so
+that one file is the look of all of them. instantmenu reads nothing else
+from it and refuses to start on an unknown key or an unparseable colour.
 
 ## `touchscreen`
 
@@ -495,8 +672,9 @@ machine. Each `dotfiles/<program>` becomes
 link to it — so they change with every `sixos-rebuild switch`, and roll back
 with it too.
 
-There are four: `helix` (also root's, for `doas hx`), `foot` (the terminal),
-`mango` (the compositor, which `source=`s `/etc/mango/sixos.conf`) and
+There are five: `helix` (also root's, for `doas hx`), `foot` (the terminal),
+`mango` (the compositor, which `source=`s `/etc/mango/sixos.conf`),
+`instantmenu` (the menu's font and colours, [the menu](#the-menu)) and
 `mako` (notifications).
 
 | setting | default | what it is |
