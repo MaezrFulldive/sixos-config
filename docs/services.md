@@ -175,7 +175,7 @@ Session programs log to `~/ly-session.log` (ly's session log), if anywhere.
 | **NetworkManager** | NetworkManager, with wpa_supplicant and libudev-zero ([`modules/ne/networkmanager`](../modules/ne/networkmanager/service.nix)) | `nmtui`; [configuring.md](configuring.md#network-and-wi-fi). No dispatcher scripts, no VPN plugins. |
 | **`/usr/bin/foo`**, FHS paths | only `/bin/sh` and `/usr/bin/env` exist, as on NixOS | Same answers as on NixOS: `steam-run` or `buildFHSEnv` for prebuilt binaries, `appimage-run` for AppImages. |
 | **`sudo`** | `doas` | `doas`, or alias `sudo=doas` |
-| **`shutdown`, `reboot`** | `/run/init/bin/poweroff`, `/run/init/bin/reboot` | ly's F1/F2 also work |
+| **`shutdown`, `reboot`** | `/run/init/bin/poweroff`, `/run/init/bin/reboot` | ly's F1/F2 also work, and `Super+X` in the session (`sixos-session` asks `doas` for them, and for `mem` into `/sys/power/state` to suspend: [the menu](mixins-reference.md#the-menu)) |
 
 ## When a program still won't start
 

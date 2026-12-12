@@ -22,6 +22,8 @@
     # Septabee is the "linux-offline" build, which needs no network of its
     # own.  The smaller one, which downloads the rest on first run:
     # septabee-variant = "linux";
+    # A newer Septabee build than mixins/art/septabee.nix's:
+    # septabee-archive = { name = "septabee_linux_B_T34.7z"; sha256 = "..."; };
   };
 
   # The desktop, the touchscreen and the fingerprint reader are all in

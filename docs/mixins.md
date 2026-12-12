@@ -43,12 +43,12 @@ starts, and what it needs from the others.
 | [`network`](../mixins/network.nix) | NetworkManager (`nmtui`), wpa_supplicant, the D-Bus system bus | `networkmanager-settings` |
 | [`rescue-tools`](../mixins/rescue-tools.nix) | git, curl, ssh, rsync, w3m, tmux, disk tools ... enough to repair the machine from its own console | |
 | [`sound`](../mixins/sound.nix) | tells libudev that the sound cards are ready, which is all PipeWire needs to find them (there is no udevd to do it); the programs come with `desktop` | `ignored-sound-cards` |
-| [`desktop`](../mixins/desktop/default.nix) | ly on tty1 starting mango, with foot, rofi, sound, notifications (mako), Iosevka as the monospace font, screenshots, clipboard history, portals, the keyring, an ssh-agent ([`session.nix`](../mixins/desktop/session.nix)) | `session-commands`, `ly-settings` |
+| [`desktop`](../mixins/desktop/default.nix) | ly on tty1 starting mango, with foot, sound, notifications (mako), Iosevka as the monospace font, screenshots, clipboard history, portals, the keyring, an ssh-agent ([`session.nix`](../mixins/desktop/session.nix)), and the menu: the launcher, emoji and kaomoji, passwords, the window switcher, saved window layouts, lock/log out/power off, the power profiles ([`menu/`](../mixins/desktop/menu/default.nix)) | `session-commands`, `ly-settings`, `menu-laptop`, `menu-idle`, `menu-keepassxc-database` |
 | [`touchscreen`](../mixins/touchscreen/default.nix) | what makes a touch panel usable on its own: an on-screen keyboard (wvkbd), edge swipes (lisgd), the top-left corner as a modifier key (`sixos-corner`), Hexecute (draw a shape to run a command) | `touchscreen-keyboard`, `touchscreen-corner-size` |
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
 | [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
-| [`dotfiles`](../mixins/dotfiles.nix) | your configs from [`dotfiles/`](../dotfiles) (helix, foot, mango, mako), linked into `~/.config` for you and (helix) root; your ly look | `dotfiles`, `ly-settings` |
+| [`dotfiles`](../mixins/dotfiles.nix) | your configs from [`dotfiles/`](../dotfiles) (helix, foot, mango, mako, instantmenu), linked into `~/.config` for you and (helix) root; your ly look | `dotfiles`, `ly-settings` |
 | [`syncthing`](../mixins/syncthing.nix) | Syncthing, running as you from boot; set it up at <http://127.0.0.1:8384> | `username` |
 | [`dev`](../mixins/dev.nix) | Helix with rust-analyzer, clangd and taplo; Rust (cargo, clippy, rustfmt), gcc, make, cmake, bear, gdb, lldb; Claude Code | |
 | [`art`](../mixins/art/default.nix) | Krita, GIMP, Blender, and Septabee from [septabee-nix](https://github.com/MaezrFulldive/septabee-nix) (pinned in [`pins.json`](../pins.json); it downloads upstream's build itself) | `septabee-variant` |

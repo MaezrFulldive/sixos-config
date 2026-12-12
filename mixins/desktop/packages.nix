@@ -1,10 +1,17 @@
-# The compositor, in a newer version than the pinned nixpkgs has, used by
-# ./session.nix.
+# The compositor and the menu, neither of which the pinned nixpkgs has in a
+# usable version, used by ./session.nix and ./menu.
 #
-#   mangowc    0.16.1.  nixpkgs has 0.12.8, which predates mango's touchscreen
-#              and drawing-tablet support, the on-screen keyboard protocols
-#              and the `touch_*` settings.  0.16 builds against wlroots 0.20
-#              and scenefx 0.5 (nixpkgs: 0.19 and 0.4.1), so both come along.
+#   mangowc      0.16.1.  nixpkgs has 0.12.8, which predates mango's touch-
+#                screen and drawing-tablet support, the on-screen keyboard
+#                protocols and the `touch_*` settings.  0.16 builds against
+#                wlroots 0.20 and scenefx 0.5 (nixpkgs: 0.19 and 0.4.1), so
+#                both come along.
+#   instantmenu  5.2.4, instantOS's menu -- the one every utility in ./menu
+#                is made of.  nixpkgs has no package for it at all.  Upstream
+#                carries a flake with this same derivation in it, so there is
+#                nothing of ours in here beyond the pinned tag: it is only
+#                written out again because this repo pins by hash and reads
+#                no flakes.
 #
 # The programs that interpret touches -- the on-screen keyboard, the edge
 # swipes, the corner key, Hexecute -- are the touchscreen mixin's
@@ -64,5 +71,44 @@ let
 		   WLR_MODIFIER_LOGO));'
     '';
   });
+  # instantOS's menu: items on stdin, the chosen one on stdout, like dmenu,
+  # with a Wayland backend of its own (wlr-layer-shell), so it draws on mango
+  # without XWayland.  `instantmenu --help`, its man page and `instantmenu
+  # skill` describe the item markup and the modes the utilities in ./menu use.
+  #
+  # It builds two more programs than the menu: `itest` and `instantmenu_path`,
+  # which `instantmenu_run` (the shell script in its bin) uses to list the
+  # programs on PATH.
+  instantmenu = p.rustPlatform.buildRustPackage (finalAttrs: {
+    pname = "instantmenu";
+    version = "5.2.4";
+
+    src = p.fetchFromGitHub {
+      owner = "instantOS";
+      repo = "instantMENU";
+      tag = "v${finalAttrs.version}";
+      hash = "sha256-Xlt9BEZTyahUOWG1gtfPDf4TUnEc5UUPMJPFM+oznq0=";
+    };
+
+    cargoHash = "sha256-1lAzX4fjBxRCd+a8tgs3KYvk2ZQ+3xTLwGp+AhxLvIg=";
+
+    nativeBuildInputs = [ p.pkg-config ];
+    buildInputs = with p; [ libxkbcommon libxcb fontconfig ];
+
+    cargoBuildFlags = [ "--bin" "instantmenu" "--bin" "itest" ];
+    doCheck = false;    # the tests want a compositor to draw on
+
+    postInstall = ''
+      install -Dm644 instantmenu.1 $out/share/man/man1/instantmenu.1
+      install -Dm755 instantmenu_path instantmenu_run -t $out/bin
+    '';
+
+    meta = {
+      description = "Dynamic menu for X11 and Wayland";
+      homepage = "https://github.com/instantOS/instantMENU";
+      license = lib.licenses.mit;
+      mainProgram = "instantmenu";
+    };
+  });
 in
-{ inherit scenefx mangowc; }
+{ inherit scenefx mangowc instantmenu; }
