@@ -18,7 +18,7 @@ and builds the host from it.
 | | |
 | --- | --- |
 | [`hosts/`](hosts) | one file per machine, named after it: its settings and its list of mixins. `slave1` (ThinkPad X280, programming and art), `falcon` (ThinkPad Yoga 260, art) |
-| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `art`, `fingerprint`, `sshd` ([docs/mixins.md](docs/mixins.md)) |
+| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `art`, `fingerprint`, `sshd` ([docs/mixins.md](docs/mixins.md)) |
 | [`dotfiles/`](dotfiles) | your helix, foot, mango and mako configs, linked into `~/.config` by the `dotfiles` mixin |
 | [`profiles/`](profiles) | lists of mixins that machines share: `common` (every machine), `server`, `laptop` (the desktop, the touchscreen and the fingerprint reader) |
 | [`modules/`](modules) | services of our own, next to sixos's: NetworkManager, wpa_supplicant, the D-Bus system bus, polkit, fprintd, Syncthing, earlyoom ([docs/services.md](docs/services.md)) |

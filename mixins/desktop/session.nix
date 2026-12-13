@@ -21,7 +21,8 @@
 , locale-env         # LANG and the locale data (../base/locale.nix)
 , uid                # your user id, for the ssh-agent's socket in /run/user
 , session-commands   # the host's extra session programs
-, firefox            # the host uses the firefox mixin (the default browser then)
+, helium             # the host uses the helium mixin (the default browser then)
+, firefox            # the host uses the firefox mixin (the default browser if there is no Helium)
 , qutebrowser        # the host uses the qutebrowser mixin
 , touchscreen        # the host uses the touchscreen mixin (mixins/touchscreen)
 }:
@@ -32,9 +33,10 @@ let
   dbus = p.dbus;
   sw = "/run/current-system/sw";
 
-  # what opens links: Firefox if it's installed, else qutebrowser
+  # what opens links: Helium if it's installed, else Firefox, else qutebrowser
   browser =
-    if firefox then { command = "firefox"; desktop-file = "firefox.desktop"; }
+    if helium then { command = "helium"; desktop-file = "helium.desktop"; }
+    else if firefox then { command = "firefox"; desktop-file = "firefox.desktop"; }
     else if qutebrowser then { command = "qutebrowser"; desktop-file = "org.qutebrowser.qutebrowser.desktop"; }
     else null;
 

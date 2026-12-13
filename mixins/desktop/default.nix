@@ -67,6 +67,7 @@ let
     inherit (settings) session-commands;
     ca-file = "/run/current-system/etc/ssl/certs/ca-certificates.crt";
     locale-env = import ../base/locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8");
+    helium = has-mixin "helium";
     firefox = has-mixin "firefox";
     qutebrowser = has-mixin "qutebrowser";
     touchscreen = has-mixin "touchscreen";

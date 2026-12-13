@@ -45,7 +45,8 @@ starts, and what it needs from the others.
 | [`sound`](../mixins/sound.nix) | tells libudev that the sound cards are ready, which is all PipeWire needs to find them (there is no udevd to do it); the programs come with `desktop` | `ignored-sound-cards` |
 | [`desktop`](../mixins/desktop/default.nix) | ly on tty1 starting mango, with foot, sound, notifications (mako), Iosevka as the monospace font, screenshots, clipboard history, portals, the keyring, an ssh-agent ([`session.nix`](../mixins/desktop/session.nix)), and the menu: the launcher, emoji and kaomoji, passwords, the window switcher, saved window layouts, lock/log out/power off, the power profiles ([`menu/`](../mixins/desktop/menu/default.nix)) | `session-commands`, `ly-settings`, `menu-laptop`, `menu-idle`, `menu-keepassxc-database` |
 | [`touchscreen`](../mixins/touchscreen/default.nix) | what makes a touch panel usable on its own: an on-screen keyboard (wvkbd), edge swipes (lisgd), the top-left corner as a modifier key (`sixos-corner`), Hexecute (draw a shape to run a command) | `touchscreen-keyboard`, `touchscreen-corner-size` |
-| [`firefox`](../mixins/firefox.nix) | Firefox, the default browser (plays DRM-protected streams) | |
+| [`helium`](../mixins/helium/default.nix) | Helium, the default browser when it's there: a Chromium fork that plays DRM-protected streams (it fetches Widevine itself, after asking) | |
+| [`firefox`](../mixins/firefox.nix) | Firefox, the default browser if there is no Helium (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
 | [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
 | [`dotfiles`](../mixins/dotfiles.nix) | your configs from [`dotfiles/`](../dotfiles) (helix, foot, mango, mako, instantmenu), linked into `~/.config` for you and (helix) root; your ly look | `dotfiles`, `ly-settings` |
@@ -67,8 +68,8 @@ anything an earlier one set: there are no priorities like NixOS's
 `mkForce`, the last one wins. `base` comes first (it sets up the package
 sets everything else uses); machine-specific things go last.
 
-A mixin can ask whether the host has another one: `desktop` makes Firefox
-the default browser when the host has the `firefox` mixin, and `boot-uefi`
+A mixin can ask whether the host has another one: `desktop` makes Helium
+the default browser when the host has the `helium` mixin, and `boot-uefi`
 moves the rescue console to tty2 when it has `desktop`.
 
 ## Writing a mixin

@@ -72,6 +72,7 @@
   mixins = profiles.laptop ++ (with mixins; [
     dev            # Helix, Rust and C with their language servers, Claude Code
     art            # Krita, GIMP, Blender, Septabee
+    helium         # Chromium fork, with Widevine for DRM streams; opens links
 
     # Anything else, as an inline mixin, e.g. a service:
     # ({ host, ... }: {

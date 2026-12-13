@@ -61,7 +61,7 @@ Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 | `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
 | `syncthing` | `syncthing` |
 | `sshd` | `sshd` |
-| `rescue-tools`, `firefox`, `qutebrowser`, `apps`, `dev`, `art` | none: programs only |
+| `rescue-tools`, `helium`, `firefox`, `qutebrowser`, `apps`, `dev`, `art` | none: programs only |
 
 ## Order
 
@@ -412,10 +412,11 @@ a second `Alt+Space` and mango would then run both.
 symbols-only font for icons next to any font. A `fontconfig` alias makes
 Iosevka the `monospace` font, which is what foot and every editor asks for.
 
-**The browser.** Firefox if the host has the [`firefox`](#firefox) mixin,
-else qutebrowser if it has [`qutebrowser`](#qutebrowser): that sets
-`$BROWSER` and writes a `mimeapps.list` for http, https, html and pdf (with
-qutebrowser, video and audio go to mpv).
+**The browser.** Helium if the host has the [`helium`](#helium) mixin,
+else Firefox if it has [`firefox`](#firefox), else qutebrowser if it has
+[`qutebrowser`](#qutebrowser): that sets `$BROWSER` and writes a
+`mimeapps.list` for http, https, html and pdf (with qutebrowser, video and
+audio go to mpv).
 
 **Targets.**
 
@@ -767,11 +768,42 @@ it is) and `exec-once=sixos-touch`. The
 `~/.config/mango/config.conf` reaches it through the chain it already has
 and there is nothing to add by hand.
 
+## `helium`
+
+[`mixins/helium/default.nix`](../mixins/helium/default.nix) · needs `desktop`
+
+[Helium](https://helium.computer), and the default browser whenever the host
+has this mixin. A Chromium fork with the Google services taken out, and the
+browser here that plays DRM-protected streams (Netflix, Spotify, Disney+,
+Amazon Prime).
+
+**Widevine.** Helium's builds carry the support but no CDM -- Google's
+library may not be redistributed -- so Helium fetches it the way Firefox
+does: the first DRM site asks ("Allow ... to play protected content?"),
+allowing it downloads the CDM into your profile, and refusing downloads
+nothing. Afterwards it is in
+`helium://settings/content/protectedContent`, per site, together with the
+switch that deletes the CDM again. Nothing here is declarative and nothing
+unfree is allowed in [`lib/sources.nix`](../lib/sources.nix): Helium
+refuses to load a CDM it did not install itself, so the prompt is the only
+way in.
+
+**The package.** nixpkgs has no Helium, and a source build is a Chromium
+build, so [`package.nix`](../mixins/helium/package.nix) takes upstream's own
+prebuilt release and pins it by hash -- like `art`'s Septabee. It is a
+prebuilt Chromium, so the binaries get `patchelf`'d onto this stdenv's glibc
+and a wrapper puts every library Chromium `dlopen`s in `LD_LIBRARY_PATH`.
+One of them is not nixpkgs' choice: `libudev-zero` rather than systemd's
+libudev, because sixos runs mdevd and systemd's libudev would report no
+devices at all (the same reason mango is wrapped with it in
+[`session.nix`](../mixins/desktop/session.nix)). The version and the command
+that prints a new hash are at the top of that file.
+
 ## `firefox`
 
 [`mixins/firefox.nix`](../mixins/firefox.nix) · needs `desktop`
 
-Firefox, and the default browser whenever the host has this mixin. It plays
+Firefox, and the default browser if the host has no `helium`. It plays
 DRM-protected streams (Netflix, Spotify, Disney+): the first such site asks
 to enable DRM and Firefox fetches Google's Widevine itself.
 
@@ -779,8 +811,8 @@ to enable DRM and Firefox fetches Google's Widevine itself.
 
 [`mixins/qutebrowser.nix`](../mixins/qutebrowser.nix) · needs `desktop`
 
-A keyboard-driven browser, and the default one if there is no Firefox. It
-cannot play DRM-protected streams.
+A keyboard-driven browser, and the default one if there is no Helium and
+no Firefox. It cannot play DRM-protected streams.
 
 It comes wrapped with the en-US dictionary (turn it on with
 `:set spellcheck.languages '["en-US"]'`) and alongside `mpv` and `yt-dlp`

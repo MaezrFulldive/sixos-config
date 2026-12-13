@@ -9,7 +9,7 @@ the same on every machine:
 | | what's in it |
 | --- | --- |
 | `hosts/slave1.nix` (say) | **this machine**: its settings (user name, disk driver, extra programs, session programs) and the mixins it is made of. The file name is the host name. |
-| `mixins/` | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `art`, `fingerprint`, `sshd` ([mixins.md](mixins.md)) |
+| `mixins/` | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `art`, `fingerprint`, `sshd` ([mixins.md](mixins.md)) |
 | `profiles/` | lists of mixins machines share: `common`, `server`, `laptop` ([mixins.md](mixins.md#profiles)) |
 | `modules/` | services of our own: NetworkManager, the D-Bus system bus, earlyoom ... ([services.md](services.md)) |
 | `site/` | what sixos reads besides the hosts; `site/overlay.nix` changes every machine at once ([multiple-machines.md](multiple-machines.md)) |
@@ -166,13 +166,21 @@ defaults are made for ([`mixins/desktop/session.nix`](../mixins/desktop/session.
 | brightness | brightnessctl | brightness keys |
 | key and mouse events | wev | |
 
-The `firefox` mixin adds Firefox, the default browser. It plays
-DRM-protected streams (Netflix, Spotify, Disney+ ...): the first site that
+The `helium` mixin adds Helium, the default browser. It is a Chromium fork
+with the Google services taken out, and it plays DRM-protected streams
+(Netflix, Spotify, Disney+ ...): the first site that needs DRM asks to
+allow protected content, and Helium then downloads Google's Widevine module
+by itself -- refuse and nothing is downloaded. Afterwards the switch is in
+`helium://settings/content/protectedContent`, which also deletes the module
+again.
+
+The `firefox` mixin adds Firefox (the default browser if there is no
+Helium). It plays DRM-protected streams the same way: the first site that
 needs DRM shows a bar asking to enable it, and Firefox then downloads
 Google's Widevine module by itself.
 
 The `qutebrowser` mixin adds qutebrowser (the default browser if there is
-no Firefox), mpv and yt-dlp (videos), GStreamer and its plugins, hunspell
+neither), mpv and yt-dlp (videos), GStreamer and its plugins, hunspell
 dictionaries (in qutebrowser: `:set spellcheck.languages '["en-US"]'`),
 pdf.js (PDFs open in qutebrowser) and `certutil`. qutebrowser can't play
 DRM-protected streams; YouTube and the like work.
