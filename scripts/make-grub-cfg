@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Print the grub.cfg for a host, to be copied onto its ESP by hand.
+#
+#     scripts/make-grub-cfg                     # this machine
+#     scripts/make-grub-cfg --host falcon       # another host
+#     scripts/make-grub-cfg --timeout 3         # a longer menu window
+#     scripts/make-grub-cfg -o /run/esp/grub/grub.cfg
+#
+# sixos-install writes grub.cfg once and sixos never regenerates it: an update
+# only replaces the files under /sixos/normal and /sixos/fallback on the ESP
+# (tags/is-bootloader-grub).  So the menu settings -- and the kernel command
+# line baked into the menu entries -- are only ever changed by hand, and this
+# script is how to get them right rather than typing them out.
+#
+# It builds the host's configuration and takes the command line from the
+# system itself (boot/kernel-params), dropping `init=` and `configuration=`
+# exactly as sixos-install does: those two are what make GRUB follow the boot
+# *profiles* rather than one frozen store path, so `nextboot` and
+# `fallbackboot` keep working without GRUB ever being touched again.
+#
+# Writing it to the ESP, once the system it describes has been deployed:
+#
+#     doas mkdir -p /run/esp
+#     doas mount LABEL=ESP /run/esp
+#     doas cp /run/esp/grub/grub.cfg /run/esp/grub/grub.cfg.bak
+#     scripts/make-grub-cfg | doas tee /run/esp/grub/grub.cfg
+#     doas umount /run/esp
+#
+# Needs `nix-build` (and `git` only via nix-build's inputs).
+set -eu
+
+usage() {
+  sed -n '2,/^set -eu$/p' "$0" | sed -e 's/^# \{0,1\}//' -e '/^set -eu$/d'
+}
+
+host=$(cat /proc/sys/kernel/hostname)
+config=${SIXOS_CONFIG:-/etc/sixos}
+# One second, not zero.  GRUB's run_menu() returns the default entry straight
+# away when the timeout is 0 -- `if (timeout == 0) { *auto_boot = 1; return
+# default_entry; }` -- without ever polling the keyboard, so at 0 there is no
+# way back into the menu whatever timeout_style says.  One second is the
+# shortest value that still gives ESC a window.
+timeout=1
+out=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --host) host=$2; shift 2 ;;
+    --config|--source) config=$2; shift 2 ;;
+    --timeout) timeout=$2; shift 2 ;;
+    -o|--output) out=$2; shift 2 ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) usage >&2; exit 1 ;;
+  esac
+done
+
+case "$timeout" in
+  ''|*[!0-9]*) echo "make-grub-cfg: --timeout wants a whole number of seconds" >&2; exit 1 ;;
+esac
+[ -d "$config" ] || { echo "make-grub-cfg: $config does not exist" >&2; exit 1; }
+[ -f "$config/hosts/$host.nix" ] || {
+  echo "make-grub-cfg: there is no $config/hosts/$host.nix; pick one with --host NAME" >&2
+  exit 1
+}
+
+echo "make-grub-cfg: building hosts.$host.configuration" >&2
+system=$(nix-build "$config" -A "hosts.$host.configuration" --no-out-link)
+
+# The command line GRUB must pass, minus the two parameters that pin it to one
+# store path (see the comment at the top).
+params=$(tr ' ' '\n' < "$system/boot/kernel-params" \
+  | grep -v -e '^init=' -e '^configuration=' -e '^$' | tr '\n' ' ')
+params=${params% }
+
+[ -n "$params" ] || { echo "make-grub-cfg: $system/boot/kernel-params is empty" >&2; exit 1; }
+
+render() {
+  cat <<EOF
+# grub.cfg for $host, from scripts/make-grub-cfg.  sixos does not regenerate
+# this file; an update only replaces /sixos/normal and /sixos/fallback.  Run
+# that script again after changing the console, the root label or any other
+# kernel parameter, and copy the result here.
+#
+# The menu is hidden and waits $timeout second(s): a normal boot goes straight
+# through, and holding ESC during that second brings the menu back -- for the
+# fallback entry, which boots the system that last booted successfully.
+# (Do not set timeout=0; GRUB then boots without ever reading the keyboard.)
+set timeout=$timeout
+set timeout_style=hidden
+search --no-floppy --label --set=root ESP
+
+menuentry "sixos" {
+    linux  /sixos/normal/kernel $params configuration=/nix/var/nix/profiles/nextboot
+    initrd /sixos/normal/initrd
+}
+
+menuentry "sixos (fallback: previously booted system)" {
+    linux  /sixos/fallback/kernel $params configuration=/nix/var/nix/profiles/fallbackboot
+    initrd /sixos/fallback/initrd
+}
+EOF
+}
+
+if [ -n "$out" ]; then
+  render > "$out"
+  echo "make-grub-cfg: wrote $out" >&2
+else
+  render
+fi

@@ -222,29 +222,41 @@ the initrd drops to a shell.
 the installer and sixos never regenerates it (updates only replace the files
 under `/sixos/normal` and `/sixos/fallback`), so its `set timeout=3` — three
 more seconds of every boot — has to be changed on the ESP by hand, once per
-machine:
+machine. [`scripts/make-grub-cfg`](../scripts/make-grub-cfg) prints the file
+to copy there, taking the kernel command line from the built system so it
+cannot drift from the machine it boots:
 
 ```sh
 doas mkdir -p /run/esp
 doas mount LABEL=ESP /run/esp
 doas cp /run/esp/grub/grub.cfg /run/esp/grub/grub.cfg.bak   # keep a copy
-$EDITOR /run/esp/grub/grub.cfg                              # or: doas vi ...
+scripts/make-grub-cfg | doas tee /run/esp/grub/grub.cfg
 doas umount /run/esp
 ```
 
-Replace its `set timeout=3` with
+It writes a hidden menu with a one-second timeout, so a normal boot goes
+straight through and holding <kbd>Esc</kbd> during that second brings the menu
+back — which is how you reach the fallback entry.
 
-```
-set timeout=0
-set timeout_style=hidden
+**Do not set `timeout=0`.** It is tempting, and it does not do what the
+guides claim. GRUB's `run_menu()` begins
+
+```c
+if (timeout == 0)
+  {
+    *auto_boot = 1;
+    *notify_boot = timeout_style != TIMEOUT_STYLE_HIDDEN;
+    return default_entry;
+  }
 ```
 
-`timeout_style=hidden` keeps the fallback entry reachable: hold <kbd>Esc</kbd>
-during boot to get the menu back. (Check what the line actually says before
-changing it — the installer writes `grub.cfg` once, so an older machine's
-copy may differ.) This is the one piece of boot time that cannot be fixed
-from this repository; everything else above is rebuilt by
-`sixos-rebuild switch`.
+— it returns the default entry before the keyboard is ever polled, so at `0`
+there is no way into the menu whatever `timeout_style` says, and the fallback
+entry becomes unreachable without an external disk. One second is the
+shortest value that still leaves a door open.
+
+This is the one piece of boot time that cannot be fixed from this repository;
+everything else above is rebuilt by `sixos-rebuild switch`.
 
 ## `network`
 
