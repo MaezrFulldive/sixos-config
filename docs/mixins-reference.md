@@ -31,6 +31,7 @@ All of them are optional except `username`, and they all go in the
 | `touchscreen-keyboard` | `touchscreen` | `{ }`: wvkbd's own size, the full width of the screen | the on-screen keyboard, for the screen it is drawn on: `{ side-margin = 165; height = 240; font = "Iosevka 18"; }` (see [below](#touchscreen)) |
 | `touchscreen-corner-size` | `touchscreen` | `44` | how many pixels square the top-left corner key is |
 | `dotfiles` | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | which programs' files each user gets: `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
+| `zsh-login-shell` | `zsh` | `true` | whether zsh is your login shell; `false` installs it without changing `/etc/passwd` |
 | `fingerprint-driver` | `fingerprint` | `"stock"` | `"stock"` or `"validity"` (see [below](#fingerprint)) |
 | `septabee-variant` | `art` | `"linux-offline"` | which of upstream's two Septabee builds: `"linux-offline"` (everything included) or `"linux"` (smaller, downloads the rest on first run) |
 
@@ -58,6 +59,7 @@ Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 | `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` `power-profile` (with `menu-laptop`) |
 | `touchscreen` | none: programs and one `/etc/mango` file; everything of its own is started by mango, not by s6 |
 | `dotfiles` | `dotfiles` (and it changes `ly`) |
+| `zsh` | `zsh-etc` |
 | `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
 | `syncthing` | `syncthing` |
 | `sshd` | `sshd` |
@@ -73,6 +75,7 @@ made has to come after it:
 | --- | --- | --- |
 | `base` | nothing — **it is first** | it creates `pkgs` and `sw`, which every other mixin appends to |
 | `dotfiles` | `desktop` | it changes `targets.ly`'s settings (the login screen's look) |
+| `zsh` | `base` | it replaces your `users.<you>.shell`, which `base` sets to bash |
 | `fingerprint` | `network` | it adds fprintd and polkit to `targets.dbus`, which `network` creates |
 | `fingerprint` | `desktop` | it replaces `/etc/pam.d/ly` with one that accepts a finger |
 
@@ -839,10 +842,11 @@ machine. Each `dotfiles/<program>` becomes
 link to it — so they change with every `sixos-rebuild switch`, and roll back
 with it too.
 
-There are five: `helix` (also root's, for `doas hx`), `foot` (the terminal),
+There are six: `helix` (also root's, for `doas hx`), `foot` (the terminal),
 `mango` (the compositor, which `source=`s `/etc/mango/sixos.conf`),
-`instantmenu` (the menu's font and colours, [the menu](#the-menu)) and
-`mako` (notifications).
+`instantmenu` (the menu's font and colours, [the menu](#the-menu)),
+`mako` (notifications) and `zsh` (the shell's prompt and keys, read as
+`$ZDOTDIR/.zshrc` — [`zsh`](#zsh)).
 
 | setting | default | what it is |
 | --- | --- | --- |
@@ -900,6 +904,53 @@ toolchains, debuggers, and Claude Code.
 Libraries for C, or for Rust crates that link against C, are deliberately
 not installed system-wide, as usual with Nix. Use a shell that has them:
 `nix-shell -p openssl pkg-config`.
+
+## `zsh`
+
+[`mixins/zsh.nix`](../mixins/zsh.nix) · after `base`
+
+Zsh as the interactive shell, with **Helix's keybindings in the command
+line**: modes (normal, select, insert), selections and multi-cursor,
+registers, `y`/`p` through the system clipboard, undo with its selection
+history, and `Alt+Enter` for multi-line editing — the editor you already use,
+at the prompt. That is
+[zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode), pinned in
+[`pins.json`](../pins.json) like every other source and built from its own
+`default.nix`.
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `zsh-login-shell` | `true` | whether zsh is your login shell. `false` only installs it (`zsh` starts it); `/etc/passwd` keeps bash |
+
+The prompt, the history and completion are *your* file,
+[`dotfiles/zsh/.zshrc`](../dotfiles/zsh/.zshrc) — edit it there and
+`sixos-rebuild switch`, like every other dotfile. The prompt is
+`⌠~⌡ †`, the dagger magenta after a command that worked and red after one
+that failed.
+
+**How zsh finds that file.** Zsh reads none of bash's files: no
+`/etc/profile`, no `~/.bashrc`. Its own two global files go in `/etc`, each
+a link into `/run/current-system` (the `zsh-etc` target), so they follow
+every switch:
+
+| file | read by | what it does |
+| --- | --- | --- |
+| `/etc/zshenv` | every zsh, first of all | sets `ZDOTDIR` to `~/.config/zsh`, which is where [`dotfiles`](#dotfiles) links `dotfiles/zsh` — so `$ZDOTDIR/.zshrc` is the file above. (nixpkgs' zsh has a compiled-in `zshenv` of its own, in the store, whose only job is to source this one.) |
+| `/etc/zprofile` | a *login* shell | sources `/etc/profile` in `sh` emulation: `PATH`, `XDG_DATA_DIRS`, the certificates, `NIX_PATH`, `LANG`. Without it a zsh login on the console would have no `PATH` at all. A desktop login doesn't go through it — the session's environment comes from `mango-session` ([`desktop`](#desktop)) |
+
+Nothing that writes goes next to the read-only `.zshrc`: the history is
+`~/.local/share/zsh/history` and compinit's dump is `~/.cache/zsh/`.
+
+A host *without* this mixin still gets the `~/.config/zsh` link, since
+[`dotfiles`](#dotfiles) gives you every directory in `dotfiles/` — nothing
+reads it there, as there is no zsh to read it (`falcon`). Adding `zsh` to
+that host's list is all it takes.
+
+Root keeps busybox `ash` (sixos's default) and bash: a broken
+`~/.config/zsh` must never be able to lock you out of a root shell. The
+clipboard keys use `wl-copy` and `wl-paste`, which [`desktop`](#desktop)
+installs; without a Wayland session the plugin leaves them empty and yanks
+stay in its own registers.
 
 ## `art`
 

@@ -49,9 +49,10 @@ starts, and what it needs from the others.
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser if there is no Helium (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
 | [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
-| [`dotfiles`](../mixins/dotfiles.nix) | your configs from [`dotfiles/`](../dotfiles) (helix, foot, mango, mako, instantmenu), linked into `~/.config` for you and (helix) root; your ly look | `dotfiles`, `ly-settings` |
+| [`dotfiles`](../mixins/dotfiles.nix) | your configs from [`dotfiles/`](../dotfiles) (helix, foot, mango, mako, instantmenu, zsh), linked into `~/.config` for you and (helix) root; your ly look | `dotfiles`, `ly-settings` |
 | [`syncthing`](../mixins/syncthing.nix) | Syncthing, running as you from boot; set it up at <http://127.0.0.1:8384> | `username` |
 | [`dev`](../mixins/dev.nix) | Helix with rust-analyzer, clangd and taplo; Rust (cargo, clippy, rustfmt), gcc, make, cmake, bear, gdb, lldb; Claude Code | |
+| [`zsh`](../mixins/zsh.nix) | zsh as your login shell, with Helix's keybindings in the command line ([zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode), pinned in [`pins.json`](../pins.json)); the prompt, history and completion are [`dotfiles/zsh/.zshrc`](../dotfiles/zsh/.zshrc) | `zsh-login-shell` |
 | [`art`](../mixins/art/default.nix) | Krita, GIMP, Blender, and Septabee from [septabee-nix](https://github.com/MaezrFulldive/septabee-nix) (pinned in [`pins.json`](../pins.json); it downloads upstream's build itself) | `septabee-variant` |
 | [`fingerprint`](../mixins/fingerprint.nix) | fingerprint login at ly (empty password, Enter, touch): fprintd, polkit, the PAM setup; `fprintd-enroll` as you | `fingerprint-driver` (`"stock"` or `"validity"`) |
 | [`sshd`](../mixins/sshd.nix) | sshd, key logins only, for pushing updates from another machine | |

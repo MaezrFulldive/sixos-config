@@ -71,6 +71,7 @@
   # the touchscreen and the fingerprint reader are all in profiles.laptop.
   mixins = profiles.laptop ++ (with mixins; [
     dev            # Helix, Rust and C with their language servers, Claude Code
+    zsh            # zsh as the login shell, with Helix keys (dotfiles/zsh/.zshrc)
     art            # Krita, GIMP, Blender, Septabee
     helium         # Chromium fork, with Widevine for DRM streams; opens links
 
