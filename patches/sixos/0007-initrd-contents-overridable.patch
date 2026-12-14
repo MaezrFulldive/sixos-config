@@ -1,0 +1,35 @@
+diff --git a/tags/has-initrd/overlays.nix b/tags/has-initrd/overlays.nix
+--- a/tags/has-initrd/overlays.nix
++++ b/tags/has-initrd/overlays.nix
+@@ -22,7 +22,22 @@
+         };
+       };
+ 
+-  boot.initrd.contents."early/run".__init = [''
++  # __default, not __init: __init fails the evaluation outright if the
++  # attribute is already there, so a host (or a mixin) that wants a different
++  # early/run or a different lib/modules cannot simply say __assign -- it gets
++  # "infused a value to __init but attribute already existed" instead.  With
++  # __default the two below are what a host gets when it says nothing, which
++  # is what they are meant to be.
++  #
++  # mixins/boot-uefi.nix overrides both: lib/modules to carry only the closure
++  # of the modules the initrd loads, instead of the machine's whole module
++  # tree (the FIXME below), and early/run to drop the `sleep 5` -- its
++  # mount-root retries the mount instead, which waits for exactly as long as
++  # the disk actually takes.
++  #
++  # (Nothing else in sixos sets either attribute, so on its own this changes
++  # no behaviour.)
++  boot.initrd.contents."early/run".__default = [''
+     modprobe btrfs || true # not sure why this is necessary
+     modprobe ext4 || true  # sterling has rootfs as ext4
+     ${lib.concatStrings (lib.map (module: ''
+@@ -40,6 +55,6 @@
+       ]);
+ 
+   # FIXME: leverage module-names and makeModulesClosure here
+-  boot.initrd.contents."lib/modules".__init = "${final.boot.kernel.modules}/lib/modules/";
++  boot.initrd.contents."lib/modules".__default = "${final.boot.kernel.modules}/lib/modules/";
+ 
+ })]

@@ -187,6 +187,65 @@ More kernel parameters go in an inline mixin:
   { boot.kernel.params.__append = [ "mem_sleep_default=deep" ]; }
 ```
 
+### Boot time
+
+Two things upstream sixos does would otherwise make every boot slow, and
+this mixin overrides both (which is what
+[`patches/sixos/0007-initrd-contents-overridable.patch`](../patches/sixos/0007-initrd-contents-overridable.patch)
+is for: upstream sets them with `__init`, which refuses to be overridden at
+all).
+
+**The initrd carries only the modules it loads.** Upstream puts the
+machine's whole module tree in the initrd — on slave1 that was 142 MB of
+`amdgpu`, `nouveau`, `xe`, `xfs` and every USB sound card ever made, in an
+initrd whose entire job is to `modprobe nvme` and mount one partition. GRUB
+reads all of it off the FAT partition through UEFI block I/O before the
+kernel starts, and the kernel then unpacks it into RAM. Shipping
+`makeModulesClosure` of `root-disk-modules ++ [ "ext4" ]` instead — nine
+modules, 0.6 MB — takes the initrd from **145 MB to 2.1 MB**. (`deploy`
+copies the kernel and initrd to the ESP twice over, as `normal` and
+`fallback`, so a rebuild also writes ~30 MB to the ESP instead of ~320 MB.)
+
+**The initrd retries the mount instead of sleeping.** Upstream's `early/run`
+ends with `sleep 5  # yuck` — five seconds of every boot, whether or not the
+disk is ready, and nvme's probe here finishes in well under a tenth of that.
+`mount-root` now retries the mount every 100 ms instead, so the boot goes on
+the moment the disk is actually there. Retrying the mount itself is the
+whole of the wait: what is being waited for *is* "the root filesystem can be
+mounted", so there is no separate readiness check that could be wrong about
+it. It is also *safer* than the sleep — a disk that genuinely needs longer
+than five seconds gets up to thirty, instead of having the mount fail under
+it, and then makes one last attempt whose error is left on the screen before
+the initrd drops to a shell.
+
+**GRUB's menu timeout is not set from here.** `grub.cfg` is written once by
+the installer and sixos never regenerates it (updates only replace the files
+under `/sixos/normal` and `/sixos/fallback`), so its `set timeout=3` — three
+more seconds of every boot — has to be changed on the ESP by hand, once per
+machine:
+
+```sh
+doas mkdir -p /run/esp
+doas mount LABEL=ESP /run/esp
+doas cp /run/esp/grub/grub.cfg /run/esp/grub/grub.cfg.bak   # keep a copy
+$EDITOR /run/esp/grub/grub.cfg                              # or: doas vi ...
+doas umount /run/esp
+```
+
+Replace its `set timeout=3` with
+
+```
+set timeout=0
+set timeout_style=hidden
+```
+
+`timeout_style=hidden` keeps the fallback entry reachable: hold <kbd>Esc</kbd>
+during boot to get the menu back. (Check what the line actually says before
+changing it — the installer writes `grub.cfg` once, so an older machine's
+copy may differ.) This is the one piece of boot time that cannot be fixed
+from this repository; everything else above is rebuilt by
+`sixos-rebuild switch`.
+
 ## `network`
 
 [`mixins/network.nix`](../mixins/network.nix)
