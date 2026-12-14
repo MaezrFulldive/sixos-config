@@ -49,7 +49,7 @@ starts, and what it needs from the others.
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser if there is no Helium (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
 | [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
-| [`dotfiles`](../mixins/dotfiles.nix) | the mechanism: each [`dotfiles/<program>`](../dotfiles) (helix, foot, mango, mako, instantmenu, zsh) linked into `~/.config` for you and (helix) root. The files in there are mine, so [`profiles.personal`](#function-and-taste) is what lists it | `dotfiles` |
+| [`dotfiles`](../mixins/dotfiles.nix) | the mechanism: each [`dotfiles/<program>`](../dotfiles) (helix, foot, mango, mako, instantmenu, zsh) linked into `~/.config` for you and (helix) root — from the generation, or from the clone itself for the ones in `dotfiles-live` (edit, no rebuild). The files in there are mine, so [`profiles.personal`](#function-and-taste) is what lists it | `dotfiles`, `dotfiles-live` |
 | [`personal`](../mixins/personal.nix) | my defaults that aren't files: Helix's keys in the zsh command line ([zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode)) and the ly login screen's look. **Taste, not function** — [below](#function-and-taste) | `ly-settings` |
 | [`syncthing`](../mixins/syncthing.nix) | Syncthing, running as you from boot; set it up at <http://127.0.0.1:8384> | `username` |
 | [`dev`](../mixins/dev.nix) | Helix with rust-analyzer, clangd and taplo; Rust (cargo, clippy, rustfmt), gcc, make, cmake, bear, gdb, lldb; Claude Code | |

@@ -132,15 +132,17 @@ one file make a `.sync-conflict`. The fix is one writer per file.
 
 ## 5. Dotfiles: live, with a generated layer
 
-Today `~/.config/<program>` links to the read-only copy in the current
-generation, so every edit needs a rebuild.
+Dotfiles start as the read-only copy in the current generation, where every
+edit needs a rebuild; `dotfiles-live` moves a program's to the clone itself.
+The live links are done, the generated layer is not.
 
-- **Live links:** `~/.config/<program>` links to `/etc/sixos/dotfiles/<program>`
-  (a `dotfiles-live` setting, on for my user; root keeps the store copy).
-  Edits apply on save; git is their history; commit when ready. Needs
-  `/etc/sixos` owned by me (installer change in sixos-laptop): anything
-  running as me can then change the next rebuild, which on a one-user laptop
-  with doas changes nothing real.
+- **Live links: built.** `~/.config/<program>` links to
+  `/etc/sixos/dotfiles/<program>` for every program in `dotfiles-live`
+  (`slave1`: `zsh`); root keeps the generation's copy, and a machine with no
+  clone at `/etc/sixos` falls back to it too. Edits apply on save; git is
+  their history; commit when ready. `/etc/sixos` is already owned by me (the
+  `sixos-config-owner` target), so anything running as me can change the next
+  rebuild -- which on a one-user laptop with doas changes nothing real.
 - **Generated layer:** mixins add to `dotfiles-generated.<program>`, built
   into `/run/current-system/etc/dotfiles-generated/`. The live file includes
   it **as its last line**, so Nix wins and the generated part rolls back with
@@ -246,7 +248,8 @@ moot. The measurements that led here:
    editor tooling later.
 5. **Servers onto sixos**, one at a time, the storage server onto ZFS with
    snapshots.
-6. **Live dotfiles and the generated layer**, then the graphical programs.
+6. ~~Live dotfiles~~ (done: `dotfiles-live`) **and the generated layer**,
+   then the graphical programs.
 
 Independent of the rest, and small: **Lix** whenever there's time (one
 change plus the VM test).

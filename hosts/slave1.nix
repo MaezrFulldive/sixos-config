@@ -43,6 +43,14 @@
     # finds under your home directory:
     # menu-keepassxc-database = "/home/maezr/sync/passwords.kdbx";
 
+    # My zsh config is live: ~/.config/zsh links to the clone at
+    # /etc/sixos/dotfiles/zsh, not to the copy in the generation, so an
+    # alias added to .zshrc is there in the next shell -- no rebuild.  git
+    # is its history (commit when it's right); a rollback does not take it
+    # back.  Add more of dotfiles/ as you want them live:
+    # dotfiles-live = [ "zsh" "helix" ];
+    dotfiles-live = [ "zsh" ];
+
     # More programs, from nixpkgs (search on https://search.nixos.org/packages).
     # (Helix and Claude Code come with the dev mixin; programs that aren't
     # free software must be listed in lib/sources.nix.)

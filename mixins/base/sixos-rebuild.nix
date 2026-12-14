@@ -1,10 +1,20 @@
 # `sixos-rebuild switch` and friends: build this machine's configuration
 # (hosts/<host>.nix in /etc/sixos, a clone of sixos-config) and switch to it
 # (docs/configuring.md).
-{ desktop-pkgs, ... }:
+#
+# After a switch it re-runs the oneshots the new configuration marks with
+# `etc/redo-on-switch/<name>` (see the loop at the end).  s6-rc-update, which
+# `activate` runs, never re-runs a oneshot that is already up -- not even one
+# whose script changed -- so without this, work a oneshot does *outside* the
+# store (the dotfiles links, the links in /etc) silently waited for the next
+# boot: adding dotfiles/zsh to this repository put the files in the
+# generation and left ~/.config/zsh missing until a reboot.
+{ pkgs, desktop-pkgs, ... }:
 
 let
   git = "${desktop-pkgs.git}/bin/git";
+  # the system's own s6-rc, the one that matches the live database
+  s6-rc = "${pkgs.s6-rc}/bin/s6-rc";
 in
 desktop-pkgs.writeShellScriptBin "sixos-rebuild" ''
   set -eu
@@ -33,7 +43,9 @@ desktop-pkgs.writeShellScriptBin "sixos-rebuild" ''
   need root.  A service whose configuration only changed is not restarted
   (s6-rc-update does not do that), so a switch leaves it running the old
   one and your mango session survives: restart it with
-  `doas s6-svc -r /run/service/NAME`, or reboot.
+  `doas s6-svc -r /run/service/NAME`, or reboot.  The oneshots that put
+  files outside the store -- the dotfiles links, the links in /etc -- are the
+  exception: `switch` and `test` re-run those (etc/redo-on-switch).
   EOF
   }
   die() { echo "sixos-rebuild: $*" >&2; exit 1; }
@@ -99,7 +111,44 @@ desktop-pkgs.writeShellScriptBin "sixos-rebuild" ''
   # profiles keep the result from being garbage collected.
   system=$(nix-build "$config" -A "hosts.$host.configuration" --no-out-link)
   echo "$system"
-  if [ -n "$step" ]; then
-    exec doas "$system/bin/$step"
+  if [ -z "$step" ]; then
+    exit 0
   fi
+
+  # The oneshots that have to run again.  A oneshot that only puts something
+  # in the store is done once and for all, but one that makes a link in /etc
+  # or in a home directory has to run whenever what it links changes -- and
+  # s6-rc-update leaves an already-up oneshot alone, so nothing else would
+  # run it before the next boot.  A mixin opts in by adding
+  # `extra-configuration-links."etc/redo-on-switch/<target>"`, and only for a
+  # oneshot that is safe to repeat and that nothing else depends on: `s6-rc
+  # -d change` stops a service's dependents too, and they are not started
+  # again here.
+  redo=""
+  case "$step" in
+    deploy|activate)
+      for f in "$system"/etc/redo-on-switch/*; do
+        [ -e "$f" ] || continue          # no markers: the glob stays literal
+        redo="$redo ''${f##*/}"
+      done
+      [ -z "$redo" ] || echo "will re-run:$redo"
+      ;;
+  esac
+
+  # One doas for the step and the oneshots together: doas is configured
+  # without `persist` (mixins/base: `permit :wheel`), so every call of its
+  # own would ask for the password again.  The shell is named by its store
+  # path because doas replaces $PATH with one whose directories don't exist
+  # here.
+  doas ${desktop-pkgs.runtimeShell} -c '
+    set -e
+    "$1/bin/$2"
+    if [ -n "$3" ]; then
+      # one `change` for the lot: s6-rc works out the order.  A failure is
+      # reported, not fatal -- the new system is activated by then, and
+      # `deploy` has already made it the one that boots.
+      ${s6-rc} -d change $3 && ${s6-rc} -u change $3 \
+        || echo "sixos-rebuild: could not re-run$3; try: doas s6-rc -u change$3" >&2
+    fi
+  ' sixos-rebuild "$system" "$step" "$redo"
 ''

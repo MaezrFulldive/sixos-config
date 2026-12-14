@@ -31,6 +31,7 @@ All of them are optional except `username`, and they all go in the
 | `touchscreen-keyboard` | `touchscreen` | `{ }`: wvkbd's own size, the full width of the screen | the on-screen keyboard, for the screen it is drawn on: `{ side-margin = 165; height = 240; font = "Iosevka 18"; }` (see [below](#touchscreen)) |
 | `touchscreen-corner-size` | `touchscreen` | `44` | how many pixels square the top-left corner key is |
 | `dotfiles` | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | which programs' files each user gets: `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
+| `dotfiles-live` | `dotfiles` | `[ ]` | which of your dotfiles are edited live, from the clone at `/etc/sixos` instead of from the generation: `[ "zsh" ]` (see [below](#dotfiles)) |
 | `zsh-login-shell` | `zsh` | `true` | whether zsh is your login shell; `false` installs it without changing `/etc/passwd` |
 | `fingerprint-driver` | `fingerprint` | `"stock"` | `"stock"` or `"validity"` (see [below](#fingerprint)) |
 | `septabee-variant` | `art` | `"linux-offline"` | which of upstream's two Septabee builds: `"linux-offline"` (everything included) or `"linux"` (smaller, downloads the rest on first run) |
@@ -49,6 +50,14 @@ typo is silent — unlike a misspelled *attribute* of a host file (only
 
 Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 `/var/log/<name>/` call it ([configuring.md](configuring.md#services)).
+
+Three of them are also re-run by every `sixos-rebuild switch` — `dotfiles`,
+`etc-ssl` and `zsh-etc`, the ones whose work is outside the store. They say
+so themselves, with an `etc/redo-on-switch/<name>` file in the generation
+that [`sixos-rebuild`](../mixins/base/sixos-rebuild.nix) looks for; mark a
+oneshot of your own the same way if it makes a link somewhere, but only if
+it is safe to repeat and nothing depends on it
+([configuring.md](configuring.md#services)).
 
 | mixin | targets |
 | --- | --- |
@@ -858,15 +867,41 @@ There are six: `helix` (also root's, for `doas hx`), `foot` (the terminal),
 | setting | default | what it is |
 | --- | --- | --- |
 | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
+| `dotfiles-live` | `[ ]` | which of them you edit live, from the clone: `[ "zsh" ]` |
 
 To change one: edit it in `dotfiles/` and `sixos-rebuild switch`. The links
 are read-only, so a program that writes its own configuration (KeePassXC,
 Syncthing) does not belong in here.
 
+**Live ones.** A program named in `dotfiles-live` skips the rebuild: its
+`~/.config/<program>` links to `/etc/sixos/dotfiles/<program>` — the clone
+this machine is built from, which the [`base`](#base) mixin's
+`sixos-config-owner` target makes yours at every boot — so an edit applies
+the next time the program reads it. `slave1` has `dotfiles-live = [ "zsh" ]`:
+an alias added to `.zshrc` is there in the next shell, and
+`source ~/.config/zsh/.zshrc` puts it in the one you are in. git is the
+history; commit when it's right.
+
+What you give up is that the file is no longer part of the system: a
+`--rollback` does not take it back, and a bad edit stays bad until you fix
+it. So only *your* user gets live links — root always reads the generation,
+which is why a half-finished edit cannot follow you into a root shell — and a
+machine whose clone isn't at `/etc/sixos` falls back to the generation's copy
+rather than leaving a dangling link. It is always directories that are
+linked, never single files: a program that saves by writing a temporary file
+and renaming it would replace a linked file, but cannot touch a linked
+directory ([roadmap](roadmap.md#5-dotfiles-live-with-a-generated-layer)).
+
 A real file or directory already at `~/.config/<program>` is moved aside to
 `~/.config/<program>.before-dotfiles` once, never deleted. A user with no
 home directory yet is skipped. Naming a program that has no directory in
-`dotfiles/` is an evaluation error, not a silent miss.
+`dotfiles/` — in `dotfiles` or in `dotfiles-live` — is an evaluation error,
+not a silent miss.
+
+The links are made by the `dotfiles` oneshot, which `sixos-rebuild switch`
+re-runs ([above](#every-target)), so a directory added to `dotfiles/`, or a
+program moved to `dotfiles-live`, is linked by that switch rather than at
+the next boot.
 
 It adds one program, `awww`, which is what mango's `exec-once` — in
 `dotfiles/mango` — starts for wallpapers (`awww img FILE`).
@@ -934,9 +969,10 @@ zsh: completion, a history, and zsh's own `%m%#` prompt.
 | `/etc/zprofile` | a *login* shell | sources `/etc/profile` in `sh` emulation: `PATH`, `XDG_DATA_DIRS`, the certificates, `NIX_PATH`, `LANG`. Without it a zsh login on the console would have no `PATH` at all. A desktop login doesn't go through it — the session's environment comes from `mango-session` ([`desktop`](#desktop)) |
 | `/etc/zshrc` | every *interactive* zsh, before `$ZDOTDIR/.zshrc` | completion (`compinit`, case-insensitive, menu selection) and a history file. Not taste: a shell with no completion and no history is a worse shell, not a plainer one — and anything in `$ZDOTDIR/.zshrc` overrides it |
 
-Nothing writes next to `$ZDOTDIR/.zshrc`, which is a read-only link into the
-store: the history is `~/.local/share/zsh/history` and compinit's dump
-`~/.cache/zsh/zcompdump`.
+Nothing writes next to `$ZDOTDIR/.zshrc` — a link into the generation, or
+into the git clone where it is live ([`dotfiles-live`](#dotfiles)), and a
+generated dump belongs in neither: the history is
+`~/.local/share/zsh/history` and compinit's dump `~/.cache/zsh/zcompdump`.
 
 Root keeps busybox `ash` (sixos's default) and bash: a broken
 `~/.config/zsh` must never be able to lock you out of a root shell.

@@ -43,8 +43,10 @@ let
 
   bb = "${pkgs.busybox}/bin";
 
-  # The files a user's own zsh writes: never next to $ZDOTDIR/.zshrc, which
-  # is a read-only link into the store on a host with the dotfiles mixin.
+  # The files a user's own zsh writes.  Never next to $ZDOTDIR/.zshrc:
+  # that is a link into the generation (read-only) or, with
+  # `dotfiles-live`, into the clone at /etc/sixos -- where a dump file
+  # would turn up in `git status`.
   cache = "\${XDG_CACHE_HOME:-$HOME/.cache}/zsh";
   data = "\${XDG_DATA_HOME:-$HOME/.local/share}/zsh";
 in
@@ -54,9 +56,10 @@ in
   extra-configuration-links = {
     "etc/zsh/zshenv".__assign = p.writeText "zshenv" ''
       # Where this machine keeps zsh's files: ~/.config/zsh, which the
-      # dotfiles mixin links to dotfiles/zsh in the configuration.  So
-      # ~/.config/zsh/.zshrc is what an interactive zsh reads after
-      # /etc/zshrc.  A host without that mixin simply has no file there.
+      # dotfiles mixin links to dotfiles/zsh -- the copy in the generation,
+      # or the clone itself where it is live.  So ~/.config/zsh/.zshrc is
+      # what an interactive zsh reads after /etc/zshrc.  A host without that
+      # mixin simply has no file there.
       : ''${ZDOTDIR:=$HOME/.config/zsh}
       export ZDOTDIR
     '';
@@ -73,6 +76,12 @@ in
     # that survives the terminal closing.  Both write under $HOME, never
     # next to $ZDOTDIR/.zshrc (read-only, in the store).  A user's own
     # .zshrc is read after this and can change all of it.
+    # `sixos-rebuild switch` runs the zsh-etc oneshot again, so adding a
+    # file here (zshrc was added after zshenv and zprofile) reaches /etc
+    # without a reboot (mixins/base/sixos-rebuild.nix).
+    "etc/redo-on-switch/zsh-etc".__assign =
+      p.writeText "redo-zsh-etc" "the zsh-etc target makes links in /etc; re-run it on every switch\n";
+
     "etc/zsh/zshrc".__assign = p.writeText "zshrc" ''
       # History: shared between every open terminal, written as each command
       # finishes rather than when the shell exits, and duplicates dropped.
@@ -83,7 +92,7 @@ in
       setopt share_history hist_ignore_all_dups hist_ignore_space hist_reduce_blanks
 
       # Completion.  compinit's dump file would land in $ZDOTDIR, which is
-      # read-only, so it goes to the cache directory.
+      # either read-only or the git clone, so it goes to the cache directory.
       ${bb}/mkdir -p "${cache}"
       autoload -Uz compinit
       compinit -d "${cache}/zcompdump"

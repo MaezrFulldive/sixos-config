@@ -78,6 +78,17 @@ fprintd and polkitd restart loop further down. It also means your mango
 session survives a `switch` that changes ly: the new ly only takes effect at
 the next boot.
 
+**The oneshots that make links are the exception.** They are the ones whose
+work is *outside* the store — `dotfiles` (the links in `~/.config`),
+`etc-ssl` (`/etc/ssl`, `/etc/nix`, `/etc/gitconfig`, `/etc/nsswitch.conf`)
+and `zsh-etc` (`/etc/zshenv`, `/etc/zprofile`, `/etc/zshrc`) — so leaving
+them alone meant a new dotfile or a new `/etc` link silently waited for the
+next boot. Each is marked `etc/redo-on-switch/<name>` in the generation, and
+`sixos-rebuild switch` (and `test`) brings those down and up again after
+activating, in the same `doas` call as the activation itself. They are
+written to be safe to repeat; nothing depends on them, so nothing else is
+stopped with them.
+
 If a change breaks booting, pick **"sixos (fallback)"** in GRUB: it is the
 system you booted before the last `switch`/`boot`.
 
@@ -149,6 +160,20 @@ directory — the [`dotfiles`](mixins-reference.md#dotfiles) mixin links the
 ones kept in [`dotfiles/`](../dotfiles) into `~/.config`, and they, like
 every other preference here, come with `profiles.personal`
 ([function and taste](mixins.md#function-and-taste)).
+
+Most of them change with a `sixos-rebuild switch`, like everything else. The
+ones in `dotfiles-live` (on `slave1`: `zsh`) don't — `~/.config/zsh` is a
+link to `/etc/sixos/dotfiles/zsh`, so
+
+```sh
+hx ~/.config/zsh/.zshrc                  # the file in the clone, no doas
+source ~/.config/zsh/.zshrc              # this shell; new ones read it anyway
+git -C /etc/sixos commit -am "zsh: an alias"
+```
+
+is the whole loop: no rebuild, and git is the history. The trade is that a
+live file is outside the system, so a rollback does not take it back
+([the mixin](mixins-reference.md#dotfiles)).
 
 ## The desktop
 

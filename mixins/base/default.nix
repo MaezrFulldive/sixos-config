@@ -26,8 +26,9 @@ let
   # smaller versions of the same commands
   tools-before-busybox = with desktop-pkgs; [ vim less iproute2 wget procps ];
 
-  # `sixos-rebuild switch` and friends (docs/configuring.md)
-  sixos-rebuild = import ./sixos-rebuild.nix { inherit desktop-pkgs; };
+  # `sixos-rebuild switch` and friends (docs/configuring.md).  It needs the
+  # base pkgs too, for the s6-rc that matches the live database.
+  sixos-rebuild = import ./sixos-rebuild.nix { inherit pkgs desktop-pkgs; };
 
   pam-unix = import ./pam-unix.nix;
 
@@ -161,6 +162,13 @@ in
       [safe]
       	directory = /etc/sixos
     '';
+    # A oneshot that `sixos-rebuild switch` is to run again, because its work
+    # is outside the store: the etc-ssl target below makes links in /etc, and
+    # s6-rc-update leaves an already-up oneshot alone even when its script
+    # changed -- so nothing else would run it before the next boot
+    # (./sixos-rebuild.nix; the dotfiles mixin marks its own the same way).
+    "etc/redo-on-switch/etc-ssl" = pkgs.writeText "redo-etc-ssl"
+      "the etc-ssl target makes links in /etc; re-run it on every switch\n";
     # Where users, groups and host names come from.  glibc copes without
     # this file, but then leaves errno set after reading /etc/group, which
     # s6-setuidgid (services that run as a user, e.g. syncthing) takes for
@@ -284,10 +292,11 @@ in
   # doas, which clears the environment), /etc/nix (nix.conf),
   # /etc/gitconfig and /etc/nsswitch.conf (above).
   # Systems installed before these existed get the links when this starts.
-  # That is at boot only: s6-rc never re-runs a oneshot that is already up,
-  # so `switch` alone does not repair a link that is already wrong (/etc/nix
-  # survived two switches pointing at a misspelled /run/curent-system).  To
-  # fix one without rebooting, either re-run this oneshot
+  # s6-rc never re-runs a oneshot that is already up, not even one whose
+  # script changed, so this used to run at boot only -- /etc/nix survived two
+  # switches pointing at a misspelled /run/curent-system.  It is now in
+  # etc/redo-on-switch (above), which `sixos-rebuild switch` re-runs, so a
+  # wrong link is repaired by the next switch.  By hand, either
   #   doas s6-rc -d change etc-ssl && doas s6-rc -u change etc-ssl
   # or just replace the link
   #   doas ln -sfn /run/current-system/etc/nix /etc/nix

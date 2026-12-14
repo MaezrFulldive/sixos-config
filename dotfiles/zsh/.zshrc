@@ -2,10 +2,12 @@
 # completion and its history are mixins/zsh.nix, in /etc/zshrc, which zsh
 # reads before this file (docs/mixins.md#function-and-taste).
 #
-# ZDOTDIR is ~/.config/zsh, a link to this directory in the store, so this is
-# the file zsh reads.  It is read-only, like every dotfile here: edit it in
-# /etc/sixos/dotfiles/zsh and `sixos-rebuild switch`.  Only interactive
-# shells read it; a script that runs `zsh` gets none of it.
+# ZDOTDIR is ~/.config/zsh, so this is the file zsh reads.  It is live
+# (`dotfiles-live` in hosts/slave1.nix): that link points at
+# /etc/sixos/dotfiles/zsh, the clone itself, so an edit here is in the next
+# shell -- no rebuild -- and `source ~/.config/zsh/.zshrc` puts it in this
+# one.  Commit when it's right; a rollback won't take it back.  Only
+# interactive shells read it; a script that runs `zsh` gets none of it.
 
 # The prompt: ⌠~⌡ †, the dagger magenta when the last command worked and red
 # when it didn't (%(?.magenta.red)).
@@ -14,6 +16,11 @@ PROMPT='%F{cyan}⌠%F{white}%1~%F{cyan}⌡%F{%(?.magenta.red)} †%F{cyan} %f'
 # A directory name on its own means `cd` into it (autocd), zsh's extra glob
 # operators (`^x`, `x~y`, `(#i)`), and no terminal bell.
 setopt autocd extended_glob no_beep
+
+# Aliases and functions, whatever they are this week.
+# alias ll='ls -l'
+# alias gs='git status --short'
+# alias sw='sixos-rebuild switch'
 
 # Helix's keys in the command line: modes, selections, multi-cursor,
 # registers, undo with its selection history, Alt+Enter for multi-line.
