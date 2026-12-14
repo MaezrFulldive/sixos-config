@@ -26,5 +26,11 @@
     "branch": "main",
     "rev": "4598ad0e908f199dd90b80d0078f252d92e43bfa",
     "sha256": "0lqqrvb8d0xn33qci7v69wx8xx8b817060dkc736qvr4nbh6cg7q"
+  },
+  "zsh-helix-mode": {
+    "url": "https://github.com/Multirious/zsh-helix-mode",
+    "branch": "main",
+    "rev": "e8d4940588f9809ab5658aa7c9c664921d547879",
+    "sha256": "0hfz8hwh58h7snx4xkxgj0gz7qb7i996958zbnq28iv1kq8jc232"
   }
 }

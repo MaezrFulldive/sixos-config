@@ -21,12 +21,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PINS = os.path.join(ROOT, "pins.json")
 README = os.path.join(ROOT, "README.md")
 
-# Our own repositories, each pinned to a commit and following its own branch.
-# The value is how the README's table names it.  Adding one here is all it
-# takes for the weekly update to follow it too.
+# The repositories that follow a branch rather than a release: our own two,
+# and zsh-helix-mode, which has no releases to pin to.  The value is how the
+# README's table names it.  Adding one here is all it takes for the weekly
+# update to follow it too.
 OWN_REPOS = {
     "thinkpadx280-fprintd": "fingerprint driver (mixins/fingerprint.nix)",
     "septabee-nix": "Septabee (mixins/art/default.nix)",
+    "zsh-helix-mode": "zsh-helix-mode (mixins/personal.nix)",
 }
 
 
@@ -160,9 +162,9 @@ def main():
         d["rev"] = rev
         d["sha256"] = prefetch_tarball(f"{d['url']}/archive/{rev}.tar.gz")
 
-    # our own repositories, each following its own branch.  septabee-nix
-    # updates itself every few hours (it follows upstream's Septabee builds),
-    # so following its main branch is how a new Septabee reaches a machine.
+    # the repositories that follow a branch.  septabee-nix updates itself
+    # every few hours (it follows upstream's Septabee builds), so following
+    # its main branch is how a new Septabee reaches a machine.
     for key in OWN_REPOS:
         r = pins[key]
         rev = branch_head(r["url"], r["branch"])

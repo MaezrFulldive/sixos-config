@@ -24,13 +24,14 @@ All of them are optional except `username`, and they all go in the
 | `networkmanager-settings` | `network` | `{ }` | extra `NetworkManager.conf`, e.g. `{ main.dns = "none"; }` |
 | `ignored-sound-cards` | `sound` | `[ "pcsp" ]` | sound cards to keep out of the sound graph, named as `/proc/asound/cards` lists them; the PC speaker (`pcsp`) is a real ALSA card and would turn up as a second sink that beeps, so it is ignored by default |
 | `session-commands` | `desktop` | `[ ]` | programs started with your session, stopped with it: `[ "waybar" ]` |
-| `ly-settings` | `desktop`, `dotfiles` | `{ }` | extra `/etc/ly/config.ini`; wins over the `dotfiles` look |
+| `ly-settings` | `desktop`, `personal` | `{ }` | extra `/etc/ly/config.ini`; wins over the `personal` look |
 | `menu-laptop` | `desktop` | `true` | include the menu utilities only a laptop wants (the power profiles); `false` on a machine with no battery (see [the menu](#the-menu)) |
 | `menu-idle` | `desktop` | `{ lock = 10; screen-off = 12; }` | minutes before the screen locks and before the screens turn off; `0` turns one of them off |
 | `menu-keepassxc-database` | `desktop` | `null`: the first `.kdbx` under your home directory | which database `sixos-pass` opens |
 | `touchscreen-keyboard` | `touchscreen` | `{ }`: wvkbd's own size, the full width of the screen | the on-screen keyboard, for the screen it is drawn on: `{ side-margin = 165; height = 240; font = "Iosevka 18"; }` (see [below](#touchscreen)) |
 | `touchscreen-corner-size` | `touchscreen` | `44` | how many pixels square the top-left corner key is |
 | `dotfiles` | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | which programs' files each user gets: `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
+| `zsh-login-shell` | `zsh` | `true` | whether zsh is your login shell; `false` installs it without changing `/etc/passwd` |
 | `fingerprint-driver` | `fingerprint` | `"stock"` | `"stock"` or `"validity"` (see [below](#fingerprint)) |
 | `septabee-variant` | `art` | `"linux-offline"` | which of upstream's two Septabee builds: `"linux-offline"` (everything included) or `"linux"` (smaller, downloads the rest on first run) |
 
@@ -57,7 +58,9 @@ Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 | `sound` | `sound-cards` |
 | `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` `power-profile` (with `menu-laptop`) |
 | `touchscreen` | none: programs and one `/etc/mango` file; everything of its own is started by mango, not by s6 |
-| `dotfiles` | `dotfiles` (and it changes `ly`) |
+| `dotfiles` | `dotfiles` |
+| `zsh` | `zsh-etc` |
+| `personal` | none: one program and ly's look (it changes `ly`) |
 | `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
 | `syncthing` | `syncthing` |
 | `sshd` | `sshd` |
@@ -72,7 +75,9 @@ made has to come after it:
 | mixin | after | because |
 | --- | --- | --- |
 | `base` | nothing — **it is first** | it creates `pkgs` and `sw`, which every other mixin appends to |
-| `dotfiles` | `desktop` | it changes `targets.ly`'s settings (the login screen's look) |
+| `personal` | `desktop` | it changes `targets.ly`'s settings (the login screen's look) |
+| `zsh` | `base` | it replaces your `users.<you>.shell`, which `base` sets to bash |
+| `personal` | — | not an order constraint but a `has-mixin` one: it installs the Helix keys only on a host whose shell is zsh |
 | `fingerprint` | `network` | it adds fprintd and polkit to `targets.dbus`, which `network` creates |
 | `fingerprint` | `desktop` | it replaces `/etc/pam.d/ly` with one that accepts a finger |
 
@@ -902,7 +907,7 @@ Wayland through the `NIXOS_OZONE_WL` that [`desktop`](#desktop) sets.
 
 ## `dotfiles`
 
-[`mixins/dotfiles.nix`](../mixins/dotfiles.nix) · after `desktop`
+[`mixins/dotfiles.nix`](../mixins/dotfiles.nix) · listed by `profiles.personal`
 
 Your own configuration files, from [`dotfiles/`](../dotfiles), on every
 machine. Each `dotfiles/<program>` becomes
@@ -910,15 +915,20 @@ machine. Each `dotfiles/<program>` becomes
 link to it — so they change with every `sixos-rebuild switch`, and roll back
 with it too.
 
-There are five: `helix` (also root's, for `doas hx`), `foot` (the terminal),
+This mixin is only that mechanism, which is why it stays useful to someone
+who puts their own files in `dotfiles/`. The files in there are mine, and so
+taste, so it is [`profiles.personal`](mixins.md#function-and-taste) that
+lists it rather than `profiles.laptop`.
+
+There are six: `helix` (also root's, for `doas hx`), `foot` (the terminal),
 `mango` (the compositor, which `source=`s `/etc/mango/sixos.conf`),
-`instantmenu` (the menu's font and colours, [the menu](#the-menu)) and
-`mako` (notifications).
+`instantmenu` (the menu's font and colours, [the menu](#the-menu)),
+`mako` (notifications) and `zsh` (the prompt and Helix's keys, read as
+`$ZDOTDIR/.zshrc` — [`zsh`](#zsh), [`personal`](#personal)).
 
 | setting | default | what it is |
 | --- | --- | --- |
 | `dotfiles` | you get every directory in `dotfiles/`, root gets `helix` | `{ me = [ "helix" "foot" ]; root = [ "helix" ]; }` |
-| `ly-settings` | `{ }` | still wins over the ly look below |
 
 To change one: edit it in `dotfiles/` and `sixos-rebuild switch`. The links
 are read-only, so a program that writes its own configuration (KeePassXC,
@@ -929,14 +939,11 @@ A real file or directory already at `~/.config/<program>` is moved aside to
 home directory yet is skipped. Naming a program that has no directory in
 `dotfiles/` is an evaluation error, not a silent miss.
 
-It adds one program, `awww`, which is what mango's `exec-once` starts for
-wallpapers (`awww img FILE`).
+It adds one program, `awww`, which is what mango's `exec-once` — in
+`dotfiles/mango` — starts for wallpapers (`awww img FILE`).
 
-**The ly look.** If the host also has [`desktop`](#desktop), this mixin
-fills in ly's appearance — the colour-mixing animation, the big clock, the
-`vi_mode`, the box title — by overriding `targets.ly`'s settings. It only
-fills in: anything in the host's own `ly-settings` wins. This is why
-`dotfiles` has to come *after* `desktop` in the list.
+The ly login screen's look used to be in here. It is a default rather than a
+file, so it moved to [`personal`](#personal).
 
 ## `syncthing`
 
@@ -971,6 +978,64 @@ toolchains, debuggers, and Claude Code.
 Libraries for C, or for Rust crates that link against C, are deliberately
 not installed system-wide, as usual with Nix. Use a shell that has them:
 `nix-shell -p openssl pkg-config`.
+
+## `zsh`
+
+[`mixins/zsh.nix`](../mixins/zsh.nix) · after `base`
+
+Zsh as your login shell. **Function only**: the shell, and the three files
+that make a zsh on this system behave like a shell at all. The prompt and
+Helix's keybindings are taste and live in
+[`profiles.personal`](mixins.md#function-and-taste) —
+[`dotfiles/zsh/.zshrc`](../dotfiles/zsh/.zshrc) and
+[`personal`](#personal). Without them this mixin still gives you a working
+zsh: completion, a history, and zsh's own `%m%#` prompt.
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `zsh-login-shell` | `true` | whether zsh is your login shell. `false` only installs it (`zsh` starts it); `/etc/passwd` keeps bash |
+
+**The `/etc` files.** Zsh reads none of bash's: no `/etc/profile`, no
+`~/.bashrc`. Its own global files go in `/etc`, each a link into
+`/run/current-system` (the `zsh-etc` target), so they follow every switch:
+
+| file | read by | what it does |
+| --- | --- | --- |
+| `/etc/zshenv` | every zsh, first of all | sets `ZDOTDIR` to `~/.config/zsh`, where [`dotfiles`](#dotfiles) links `dotfiles/zsh` — so `$ZDOTDIR/.zshrc` is my file, and on a host without that mixin there is simply nothing there. Nothing else goes in here: a script, or a shell started inside `nix-shell`, must not have its `PATH` rewritten under it. (nixpkgs' zsh has a compiled-in `zshenv` of its own, in the store, whose only job is to source this one.) |
+| `/etc/zprofile` | a *login* shell | sources `/etc/profile` in `sh` emulation: `PATH`, `XDG_DATA_DIRS`, the certificates, `NIX_PATH`, `LANG`. Without it a zsh login on the console would have no `PATH` at all. A desktop login doesn't go through it — the session's environment comes from `mango-session` ([`desktop`](#desktop)) |
+| `/etc/zshrc` | every *interactive* zsh, before `$ZDOTDIR/.zshrc` | completion (`compinit`, case-insensitive, menu selection) and a history file. Not taste: a shell with no completion and no history is a worse shell, not a plainer one — and anything in `$ZDOTDIR/.zshrc` overrides it |
+
+Nothing writes next to `$ZDOTDIR/.zshrc`, which is a read-only link into the
+store: the history is `~/.local/share/zsh/history` and compinit's dump
+`~/.cache/zsh/zcompdump`.
+
+Root keeps busybox `ash` (sixos's default) and bash: a broken
+`~/.config/zsh` must never be able to lock you out of a root shell.
+
+## `personal`
+
+[`mixins/personal.nix`](../mixins/personal.nix) · after `desktop`
+
+My defaults — the ones that are not configuration files. With
+[`dotfiles`](#dotfiles) it makes up
+[`profiles.personal`](mixins.md#function-and-taste), which my hosts list
+last and anyone else leaves out.
+
+| what | note |
+| --- | --- |
+| **Helix's keys in the command line** | [zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode): modes (normal, select, insert), selections and multi-cursor, registers, `y`/`p` through the system clipboard, undo with its selection history, `Alt+Enter` for multi-line editing — the editor you already use, at the prompt. Pinned in [`pins.json`](../pins.json) and built from its own `default.nix`; it goes into `sw`, and `dotfiles/zsh/.zshrc` sources it from `/run/current-system/sw/share/zsh-helix-mode/`. Only on a host that has [`zsh`](#zsh) (`has-mixin`) |
+| **The ly look** | the colour-mixing animation, the big clock, `vi_mode`, the box title. Only if the host has [`desktop`](#desktop), and it only fills in: the host's own `ly-settings` wins, and so does what another mixin already asked for — [`fingerprint`](#fingerprint)'s `allow_empty_password`, for instance |
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `ly-settings` | `{ }` | extra `/etc/ly/config.ini`, which wins over the look above |
+
+The prompt is `⌠~⌡ †`, the dagger magenta after a command that worked and
+red after one that failed; it is in
+[`dotfiles/zsh/.zshrc`](../dotfiles/zsh/.zshrc), with the line that sources
+the plugin. The clipboard keys use `wl-copy` and `wl-paste`, which
+[`desktop`](#desktop) installs; with no Wayland session the plugin leaves
+them empty and yanks stay in its own registers.
 
 ## `art`
 

@@ -59,6 +59,15 @@ let
     inherit (pins.septabee-nix) sha256;
   };
 
+  # Helix's keybindings for zsh, as a plugin to source.  Taste, not
+  # function, so it is mixins/personal.nix that builds it, with its own
+  # default.nix (which installs the .zsh files into share/zsh-helix-mode).
+  zsh-helix-mode = builtins.fetchTarball {
+    name = "zsh-helix-mode";
+    url = "${pins.zsh-helix-mode.url}/archive/${pins.zsh-helix-mode.rev}.tar.gz";
+    inherit (pins.zsh-helix-mode) sha256;
+  };
+
   # Upstream sixos plus the patches in ../patches/sixos, applied in file-name
   # order.  If upstream changes so much that a patch no longer applies, this
   # derivation fails and so does CI.
@@ -91,5 +100,5 @@ let
 in
 {
   inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file
-    thinkpadx280-fprintd septabee-nix;
+    thinkpadx280-fprintd septabee-nix zsh-helix-mode;
 }

@@ -30,5 +30,5 @@
   # profiles.laptop (docs/mixins.md).
   mixins = profiles.laptop ++ (with mixins; [
     art            # Krita, GIMP, Blender, Septabee
-  ]);
+  ]) ++ profiles.personal;   # my files and my defaults, last: taste, not function
 }

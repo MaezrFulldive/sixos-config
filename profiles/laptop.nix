@@ -3,6 +3,11 @@
 # a touch panel and a fingerprint reader.  What only one laptop has (dev
 # tools, art programs) goes in its host file, after this; so does a reader
 # that needs a driver of its own (`fingerprint-driver`, slave1).
+#
+# Function only: nothing in here is anybody's taste.  My configuration files
+# and my defaults are profiles.personal, which a host lists last
+# (docs/mixins.md#function-and-taste); without it this is the same laptop
+# with every program's own defaults.
 { mixins, profiles }:
 
 profiles.common ++ (with mixins; [
@@ -13,6 +18,5 @@ profiles.common ++ (with mixins; [
   qutebrowser    # with mpv + yt-dlp, GStreamer, spell checking and pdf.js
   apps           # KeePassXC, Discord
   syncthing      # file sync, as you; http://127.0.0.1:8384
-  dotfiles       # your helix, foot, mango and mako files (dotfiles/), your ly look
-  fingerprint    # log in at ly with a finger (fprintd-enroll first); after dotfiles
+  fingerprint    # log in at ly with a finger (fprintd-enroll first)
 ])
