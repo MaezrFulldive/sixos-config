@@ -92,6 +92,15 @@ let
 
     cargoHash = "sha256-1lAzX4fjBxRCd+a8tgs3KYvk2ZQ+3xTLwGp+AhxLvIg=";
 
+    # 5.2.4 draws in logical pixels, so on slave1's 1.75x eDP the compositor
+    # stretches the menu's buffer up to the panel and the text comes out
+    # soft.  The patch moves the menu's own coordinate space to buffer
+    # pixels and publishes the result through wp_viewport; its header says
+    # why that rather than wl_surface.set_buffer_scale.  Drop it when
+    # upstream grows HiDPI support of its own -- it has none as of 5.2.4,
+    # the only "hidpi" commits in the repo predate the Rust rewrite.
+    patches = [ ../../patches/instantmenu/0001-draw-the-menu-at-the-output-scale.patch ];
+
     nativeBuildInputs = [ p.pkg-config ];
     buildInputs = with p; [ libxkbcommon libxcb fontconfig ];
 
