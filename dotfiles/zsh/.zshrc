@@ -22,16 +22,54 @@ setopt autocd extended_glob no_beep
 # alias gs='git status --short'
 # alias sw='sixos-rebuild switch'
 
+# Everything below is a plugin from mixins/personal.nix, in `sw`, so the
+# paths are the same on every machine of mine and follow each switch instead
+# of naming a store path.  Each `[[ -r ]]` test is what a machine without
+# that mixin falls through.  The order matters and is the one the three
+# plugins' own documentation asks for: Helix keys, then suggestions, then
+# highlighting last of all.
+plugins=/run/current-system/sw/share
+
 # Helix's keys in the command line: modes, selections, multi-cursor,
 # registers, undo with its selection history, Alt+Enter for multi-line.
-# zsh-helix-mode comes with mixins/personal.nix, so the path is the same on
-# every machine of mine and follows each switch rather than naming a store
-# path; the test is what a machine without that mixin falls through.
-# Sourced last: it binds the keys.
+# Sourced before the other two: they wrap its widgets.
 #
 # The clipboard keys (" register) use wl-copy and wl-paste, which the desktop
 # mixin installs.  To change the cursor colours per mode, set
 # ZHM_CURSOR_NORMAL / ZHM_CURSOR_SELECT / ZHM_CURSOR_INSERT before this.
-zhm=/run/current-system/sw/share/zsh-helix-mode/zsh-helix-mode.plugin.zsh
+zhm=$plugins/zsh-helix-mode/zsh-helix-mode.plugin.zsh
 [[ -r $zhm ]] && source $zhm
-unset zhm
+
+# The rest of the line, greyed out, from the history: right arrow (or `l` in
+# normal mode) takes it, and typing on past it ignores it.  It knows nothing
+# of Helix's keys on its own, so it is told which of them move the cursor and
+# which replace the line -- the widget lists are zsh-helix-mode's own
+# compatibility note.  They are read at the first prompt, which is why they
+# can be set after sourcing it.
+autosuggest=$plugins/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+if [[ -r $autosuggest ]]; then
+  source $autosuggest
+  ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(
+    zhm_history_prev zhm_history_next
+    zhm_prompt_accept zhm_accept zhm_accept_or_insert_newline
+  )
+  ZSH_AUTOSUGGEST_ACCEPT_WIDGETS+=(zhm_move_right zhm_clear_selection_move_right)
+  # Word-at-a-time accepting (`w`/`e`) is left out on purpose: it stops one
+  # character short, which upstream knows about and finds as annoying as I
+  # do.  Uncomment to have it anyway.
+  # ZSH_AUTOSUGGEST_PARTIAL_ACCEPT_WIDGETS+=(zhm_move_next_word_start zhm_move_next_word_end)
+fi
+
+# A command is red until it is one that exists, quoting that is not closed
+# stays obvious, and a path that is there is underlined.  It has to come
+# after zsh-helix-mode and then hand the selection highlight back to it,
+# which is what the hook does -- without it, typing over a selection shows
+# no selection.
+highlight=$plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+if [[ -r $highlight ]]; then
+  source $highlight
+  (( $+functions[zhm-add-update-region-highlight-hook] )) \
+    && zhm-add-update-region-highlight-hook
+fi
+
+unset zhm autosuggest highlight plugins

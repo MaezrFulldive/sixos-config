@@ -1,8 +1,13 @@
 # The desktop: the ly login screen on tty1, which starts the mango Wayland
 # compositor, with what mango's defaults expect: foot, the menu, sound
-# (PipeWire), notifications (mako), screenshots, clipboard history, portals,
-# a keyring (./session.nix).  Without it a machine boots to a text login on
-# tty1.
+# (PipeWire), notifications (mako), screenshots, clipboard history, portals
+# (./session.nix).  Without it a machine boots to a text login on tty1.
+#
+# The keyring -- what answers when a program wants to store a password -- is
+# KeePassXC, on a host that also has the `apps` mixin, which is where
+# KeePassXC comes from; see `secrets` in ./session.nix.  Without that mixin
+# the machine has no keyring at all, and a program that wants one is told
+# there is nowhere to store a password.
 #
 # It starts PipeWire, but what makes the sound cards visible to it is the
 # `sound` mixin; a host wants both (profiles/laptop.nix lists both).
@@ -71,6 +76,7 @@ let
     firefox = has-mixin "firefox";
     qutebrowser = has-mixin "qutebrowser";
     touchscreen = has-mixin "touchscreen";
+    keepassxc = has-mixin "apps";
   };
 in
 assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attribute(s) ${toString idle-unknown}; it has ${toString (lib.attrNames idle-defaults)}";
@@ -87,6 +93,11 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
     # the screen locker checks your password the same way doas and ly do
     # (it needs the pam-helpers target's unix_chkpwd too, from the base mixin)
     "etc/pam.d/swaylock".__assign = pkgs.writeText "pam-swaylock" (import ../base/pam-unix.nix desktop-pkgs.linux-pam);
+    # The two portal backends read their config from /etc/xdg itself, not from
+    # XDG_CONFIG_DIRS, so these cannot go in sw/etc/xdg with portals.conf
+    # (`portals` in ./session.nix).  ~/.config/<name>/config still wins.
+    "etc/xdg/xdg-desktop-portal-wlr/config".__assign = session.wlr-config;
+    "etc/xdg/xdg-desktop-portal-termfilechooser/config".__assign = session.filechooser-config;
     "etc/mango/config.conf".__assign = session.mango-config;
     "etc/mango/sixos.conf".__assign = session.sixos-conf;
     "etc/mango/menu.conf".__assign = menu.menu-conf;
@@ -149,19 +160,6 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
     ]
     # so a session never starts sound before the cards are visible to it
     ++ lib.optional (has-mixin "sound") host.targets.sound-cards;
-  };
-
-  # nixpkgs' gnome-keyring starts (over D-Bus) the NixOS path
-  # /run/wrappers/bin/gnome-keyring-daemon; NixOS puts a wrapper there that
-  # may lock memory.  A plain link is enough: without that capability the
-  # keyring just can't keep secrets out of swap (zram here, so in RAM anyway).
-  targets.keyring-wrapper.__assign = host.six.mkOneshot {
-    up = pkgs.writeScript "keyring-wrapper-up" ''
-      #!${pkgs.runtimeShell}
-      ${pkgs.busybox}/bin/mkdir -p /run/wrappers/bin
-      ${pkgs.busybox}/bin/ln -sfn ${desktop-pkgs.gnome-keyring}/bin/gnome-keyring-daemon /run/wrappers/bin/gnome-keyring-daemon
-      true
-    '';
   };
 
   # Let members of _video change the screen brightness (brightnessctl, the

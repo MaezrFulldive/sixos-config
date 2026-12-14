@@ -96,8 +96,21 @@ in
       ${bb}/mkdir -p "${cache}"
       autoload -Uz compinit
       compinit -d "${cache}/zcompdump"
-      zstyle ':completion:*' menu select                      # arrow keys through the matches
-      zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'  # case-insensitive
+
+      # Tab once to complete, again to walk the matches with the arrow keys.
+      zstyle ':completion:*' menu select
+      # What counts as a match: any case, and a word you are in the middle of
+      # (`--colo<TAB>` -> `--color`), then the same allowing a missing
+      # prefix before a `.`, `_` or `-` (`cfg<TAB>` -> `my-cfg`).
+      zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
+      setopt complete_in_word always_to_end
+      # Matches in labelled groups (files, options, parameters ...) rather
+      # than one undifferentiated list, and the labels in bold.
+      zstyle ':completion:*' group-name ""
+      zstyle ':completion:*:descriptions' format '%B%d%b'
+      zstyle ':completion:*' verbose yes
+      # Completions a program ships (git, cargo, nix) are slow to work out;
+      # keep them.
       zstyle ':completion:*' use-cache on
       zstyle ':completion:*' cache-path "${cache}"
     '';

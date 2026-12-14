@@ -141,13 +141,25 @@ When you log in, ly starts `mango-session` (in
 
 1. sets the session's environment (`XDG_DATA_DIRS`, so launchers find
    `.desktop` files and icons; `XDG_CURRENT_DESKTOP`, for the portals; ...)
-2. starts a **D-Bus session bus** (`dbus-run-session`), so
-   `DBUS_SESSION_BUS_ADDRESS` is set for everything in the session, and
-   portals and the keyring can start on demand
+2. starts a **D-Bus session bus** (`dbus-daemon`) on
+   `$XDG_RUNTIME_DIR/bus`, and sets `DBUS_SESSION_BUS_ADDRESS` to it, so
+   portals and the keyring can start on demand. That path is the one GLib,
+   sd-bus and `busctl --user` fall back to when the variable is unset, so a
+   program started *outside* the session -- from tty2, over ssh, or inside a
+   `buildFHSEnv` sandbox -- talks to the same bus and sees the same keyring.
+   (`dbus-run-session`, which this used to be, puts the socket in `/tmp`
+   under a name only its own children know.)
 3. starts sound: PipeWire, then WirePlumber and pipewire-pulse
-4. starts each `session-commands` entry in the background, as you
-5. runs mango
-6. stops all of them when mango exits
+4. starts the keyring, KeePassXC, on a host with the `apps` mixin
+5. starts each `session-commands` entry in the background, as you
+6. runs mango
+7. stops all of them when mango exits
+
+A program in 4 or 5 that draws a window is started through
+`sixos-await-mango`, which waits for mango's Wayland socket and sets
+`WAYLAND_DISPLAY` before exec'ing it: those are started *before* mango, so
+without it a toolkit would find no display and the program would exit at
+once.
 
 mango's own `exec-once=` lines in `~/.config/mango/config.conf` work too,
 for things that belong to mango (wallpaper, mango-specific tools). They

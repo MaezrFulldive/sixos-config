@@ -18,7 +18,9 @@
 #   sixos-emoji kaomoji   the same for ¯\_(ツ)_/¯ (./kaomoji.txt)   Super+Shift+E
 #   sixos-pass            a KeePassXC entry's password, on the      Super+K
 #                         clipboard for 45 seconds (only on a host
-#                         with the `apps` mixin, which has KeePassXC)
+#                         with the `apps` mixin, which has KeePassXC).
+#                         Super+Shift+K raises KeePassXC's own window --
+#                         it is also the keyring (../session.nix)
 #   sixos-windows         jump to a window, hidden ones included,   Super+W
 #                         and send one to the scratchpad
 #   sixos-layout          save which workspace every window is on   Super+S
@@ -1033,6 +1035,10 @@ let
 
     # a password out of KeePassXC (the `apps` mixin)
     bind=SUPER,k,spawn,sixos-pass
+    # the window of the KeePassXC that is already running -- it is the
+    # keyring, started with the session (`secrets` in ../session.nix), and a
+    # second `keepassxc` raises the first rather than starting another
+    bind=SUPER+SHIFT,k,spawn,keepassxc
   '' + lib.optionalString laptop ''
 
     # the power profile (menu-laptop)

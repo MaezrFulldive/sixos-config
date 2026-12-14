@@ -189,8 +189,9 @@ defaults are made for ([`mixins/desktop/session.nix`](../mixins/desktop/session.
 | clipboard | wl-clipboard (`wl-copy`, `wl-paste`), wl-clip-persist, cliphist | `Super+V`: history |
 | locking and idling | swaylock, started by `sixos-lock` or after `menu-idle` minutes by swayidle | `Super+Shift+X`, `Super+X`: the session menu |
 | sound | PipeWire, WirePlumber, pipewire-pulse; the cards come from the [`sound`](../mixins/sound.nix) mixin | volume keys; `wpctl status` |
-| portals | xdg-desktop-portal with the wlr (screenshots, screen sharing) and gtk (file pickers) backends | |
-| passwords for programs | gnome-keyring (it asks for a keyring password the first time a program stores one) | |
+| portals | xdg-desktop-portal with two backends: wlr (screenshots, screen sharing — click a screen to pick it) and termfilechooser (the open/save dialog, answered by nnn). No gtk backend, so programs don't get a system light/dark preference ([below](#the-portals-and-the-file-picker)) | |
+| file manager | nnn, in foot. `xdg-open DIR`, "show in folder" and the menu's `sixos-open` all land there, and it is the open/save dialog too | |
+| passwords for programs | KeePassXC, through the Secret Service (`org.freedesktop.secrets`): a program's own passwords go into your database, not a second keyring ([below](#keepassxc-as-the-keyring)) | `Super+Shift+K`: its window |
 | brightness | brightnessctl | brightness keys |
 | key and mouse events | wev | |
 
@@ -229,6 +230,77 @@ started. See [services.md](services.md#programs-that-run-with-your-session).
 
 Without the `desktop` mixin, the machine boots to a text login on tty1,
 with the network and the rescue tools.
+
+### The portals and the file picker
+
+A program that wants to take a screenshot, share a screen or show you a file
+dialog asks `xdg-desktop-portal`, which hands the job to a backend. Here:
+
+- **screen sharing and screenshots** go to `xdg-desktop-portal-wlr`, and it
+  asks which screen with slurp — click the one you mean.
+- **the open/save dialog** goes to `xdg-desktop-portal-termfilechooser`, which
+  opens **nnn** in a foot window. Pick a file and quit; the program that asked
+  gets what you chose. Saving hands nnn a destination file with instructions in
+  it — navigate to where you want it and pick it.
+- **folders** open in nnn too: `xdg-open .`, a browser's "show in folder", and
+  the menu's `sixos-open` all go through `sixos-files.desktop`, which runs
+  `foot nnn`.
+
+There is deliberately **no gtk backend**. The one thing that costs is that
+programs can't read a system light/dark preference, so Chromium, Electron and
+GTK4 apps use their own default; set each one's theme itself. Everything else
+gtk provided was only for sandboxed apps. If you want it back, add
+`xdg-desktop-portal-gtk` to the session packages in
+[`mixins/desktop/session.nix`](../mixins/desktop/session.nix) and change
+`default=none` to `default=gtk` in the same file's `portals.conf`.
+
+To use a different file manager, point `cmd` in
+`~/.config/xdg-desktop-portal-termfilechooser/config` at one of the other
+wrappers the package ships (`yazi-wrapper.sh`, `lf-wrapper.sh`,
+`ranger-wrapper.sh`, `vifm-wrapper.sh`, `superfile-wrapper.sh`) — your own
+config wins over the one in `/etc/xdg`. Set `env=TERMCMD=foot` there too.
+
+### KeePassXC as the keyring
+
+KeePassXC is both the password manager you open yourself (`Super+K` copies an
+entry's password, `Super+Shift+K` raises its window) and the machine's
+*keyring*: the `org.freedesktop.secrets` service that programs use to store
+passwords of their own. One database, one master password, synced between
+machines like any other file -- rather than a second gnome-keyring with a
+second password that only programs ever look in.
+
+It starts with your session and the settings it needs are put into
+`~/.config/keepassxc/keepassxc.ini` for you. **One step is yours**, and
+nothing works without it:
+
+1. Make the database, once: open KeePassXC (`Super+Shift+K`), *Create new
+   database*, and save it where
+   [`menu-keepassxc-database`](mixins-reference.md#every-setting) says --
+   `~/sync/passwords.kdbx` on `slave1`. Pick a master password you can type.
+2. Database Settings -> **Secret Service Integration** -> tick *Expose
+   entries under this group* and choose a group (making one called
+   `Secrets`, apart from your own entries, keeps programs' clutter out of the
+   way).
+
+Until step 2 is done every request is answered with an empty list and no
+error: a program that wants to save a password quietly has nowhere to put
+one. `busctl --user list | grep secrets` shows the name is claimed;
+`secret-tool store --label=test foo bar` then `secret-tool lookup foo bar`
+shows the whole path works.
+
+**If programs stop being able to save passwords**, look at
+`FdoSecrets/Enabled` in `~/.config/keepassxc/keepassxc.ini`. KeePassXC sets it
+to `false` itself when it cannot claim the bus name -- which happens if a
+second KeePassXC starts while one is already running -- and says nothing
+about it. Logging out and in puts it back
+([mixins-reference.md](mixins-reference.md#the-keyring)).
+
+**KeeShare** shares a group between databases -- your own two machines, or
+someone else you trade a few entries with. The share is a file; put it in a
+Syncthing folder (`~/sync/keeshare/`) and both ends see it. Your signing key
+was generated on first run and lives in `keepassxc.ini`; the other end has to
+trust it the first time it sees a share you signed. Right-click a group ->
+*Sharing* to export or import one.
 
 ### SSH keys
 

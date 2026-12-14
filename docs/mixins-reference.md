@@ -65,7 +65,7 @@ it is safe to repeat and nothing depends on it
 | `boot-uefi` | `esp-modules` |
 | `network` | `dbus` `wpa-supplicant` `networkmanager` (and it **removes** sixos's default `dnscache`) |
 | `sound` | `sound-cards` |
-| `desktop` | `seatd` `run-user` `ly` `keyring-wrapper` `backlight` `power-profile` (with `menu-laptop`) |
+| `desktop` | `seatd` `run-user` `ly` `backlight` `power-profile` (with `menu-laptop`) |
 | `touchscreen` | none: programs and one `/etc/mango` file; everything of its own is started by mango, not by s6 |
 | `dotfiles` | `dotfiles` |
 | `zsh` | `zsh-etc` |
@@ -384,13 +384,15 @@ silent.
 **What's in the session:** `foot` (terminal, Alt+Return),
 `instantmenu` with the utilities made of it ([the menu](#the-menu), below),
 mesa, the portals (`xdg-desktop-portal` with the
-`-wlr` and `-gtk` backends), `mako` and `libnotify` (notifications — the
+`-wlr` and `-termfilechooser` backends — [the portals](#the-portals)), `nnn`
+(the file manager, and the file picker), `mako` and `libnotify` (notifications — the
 first `notify-send` starts mako, it needs no entry anywhere), `cliphist`
-and `wl-clip-persist`, `gnome-keyring` with `gcr_4` and `libsecret`,
-`grim slurp wayfreeze satty` (screenshots), `wl-clipboard`, `brightnessctl`,
-`xdg-utils`, `wev` (shows key events, for writing bindings), and the Adwaita
-and hicolor icon themes. The portals, the keyring and mako are started on
-demand over D-Bus, not at boot.
+and `wl-clip-persist`, `libsecret` (`secret-tool`, and the library programs
+store passwords through), `grim slurp wayfreeze satty` (screenshots),
+`wl-clipboard`, `brightnessctl`, `xdg-utils`, `wev` (shows key events, for
+writing bindings), and the Adwaita and hicolor icon themes. The portals and
+mako are started on demand over D-Bus, not at boot; so is the keyring, which
+is KeePassXC ([below](#the-keyring)) and is also started with the session.
 
 **Keys and `/etc/mango`.** `/etc/mango/config.conf` is mango's own default
 config with one line added at the end, `source=/etc/mango/sixos.conf`, and
@@ -439,9 +441,134 @@ audio go to mpv).
 | `seatd` | seat management, so mango can use the GPU and input devices without being root. Members of `_video` may take the seat |
 | `run-user` | creates `/run/user/<uid>`, mode 0700, owned by you. ly sets `XDG_RUNTIME_DIR` to it but doesn't create it (elsewhere logind does) |
 | `ly` | the login screen on tty1. mango is the only session offered (ly's built-in "shell" and "xinitrc" entries are turned off; tty2 has a console login if you want a plain shell), and you are the default user. Starts after `seatd`, `run-user`, `pam-helpers`, and `sound-cards` too when the host has the [`sound`](#sound) mixin, so a session never starts PipeWire before the cards are visible to it |
-| `keyring-wrapper` | links `gnome-keyring-daemon` into `/run/wrappers/bin`, where nixpkgs' gnome-keyring starts it over D-Bus. NixOS puts a capability wrapper there; a plain link just means the keyring can't keep secrets out of swap, which is zram here, so in RAM anyway |
 | `backlight` | gives `_video` write access to `/sys/class/backlight/*/brightness`, so the brightness keys and `brightnessctl` work. Elsewhere this is a udev rule. It waits up to ten seconds, because the GPU driver may create the backlight a little after boot |
 | `power-profile` | the same for the three files that say how hard the CPU may work — `/sys/firmware/acpi/platform_profile` and each policy's `scaling_governor` and `energy_performance_preference` — so `sixos-power-profile` needs no root. Only with `menu-laptop` |
+
+## The portals
+
+[`mixins/desktop/session.nix`](../mixins/desktop/session.nix) (`portals`) ·
+`/run/current-system/sw/etc/xdg/xdg-desktop-portal/mango-portals.conf` ·
+`/etc/xdg/xdg-desktop-portal-{wlr,termfilechooser}/config`
+
+`xdg-desktop-portal` is a front end: a program asks *it* to take a screenshot,
+share a screen or open a file, and it hands the request to whichever **backend**
+implements that interface. Two are installed:
+
+| interface | backend | what it is |
+| --- | --- | --- |
+| `Screenshot`, `ScreenCast` | `wlr` | screen sharing, through wlroots' own screencopy |
+| `FileChooser` | `termfilechooser` | the open/save dialog, answered by nnn in a foot window |
+| everything else | *none* | `default=none`, below |
+
+`default=none` rather than a catch-all means every interface either has a
+backend named outright or has none at all, so nothing is quietly answered by a
+backend that happens to list this desktop in its `.portal` file's `UseIn=`.
+(Those `UseIn=` lines do not mention `mango` at all — upstream ships
+`dwl;sway;river;...` — which is exactly why naming the backend per interface
+matters here. `portals.conf` wins over `UseIn=`.)
+
+**No gtk backend**, so the interfaces only it provided are gone with it. One is
+worth knowing about: **`Settings`**, which is how a program asks for the
+system's light/dark preference. Without it Chromium, Electron and GTK4 programs
+fall back to their own default rather than following one setting. The rest —
+`AppChooser` (the "Open with ..." dialog for a type no program is registered
+for), `Print`, `Email`, `Account`, `Wallpaper`, `Lockdown`, `Access` — only
+ever mattered to sandboxed programs, and there are none here. `Notification`
+needs no backend either: a program here talks to mako over
+`org.freedesktop.Notifications` directly. To put all of it back, add
+`xdg-desktop-portal-gtk` to the session packages and set `default=gtk`.
+
+**Screen sharing picks a screen** because `chooser_cmd` names slurp by path.
+xdg-desktop-portal-wlr has no picker of its own: left at `chooser_type=default`
+it hunts for slurp, wmenu, wofi, rofi, bemenu, mew or fuzzel on `$PATH` and, if
+it finds none, shares an arbitrary output without asking — which is why screen
+sharing on a wlroots desktop is so often reported as "shares the wrong screen"
+or "does nothing".
+
+**The file picker is nnn.** termfilechooser runs a wrapper script with six
+arguments (multiple, directory, save, suggested path, the file to write the
+selection to, log level); `sixos-filechooser` is upstream's own `nnn-wrapper.sh`
+with the two things it cannot assume on a machine with no `/usr`: a `PATH` with
+the programs it calls on it (including a shell, for its own `sh -c`), and
+`TERMCMD` pointing at foot instead of the kitty it defaults to. nnn is started
+in its picker mode (`nnn -p FILE`), which writes what you choose to `FILE`.
+Saving works the other way about: the dialog hands nnn a destination file —
+populated with instructions, `create_help_file` — for you to navigate to and
+pick.
+
+Both backends read their config from **`/etc/xdg`** and not from
+`XDG_CONFIG_DIRS`, so those two files are linked into `/etc` by
+[`extra-configuration-links`](#every-setting) rather than put in `sw/etc/xdg`
+next to `portals.conf`. `~/.config/<backend>/config` still wins over both.
+
+## The keyring
+
+[`mixins/desktop/session.nix`](../mixins/desktop/session.nix) (`secrets`) ·
+needs the [`apps`](#apps) mixin, which is where KeePassXC comes from
+
+The keyring is what answers when a *program* wants to store a password --
+Discord's login token, a Wi-Fi key, a browser's saved logins. It is a D-Bus
+service under the name `org.freedesktop.secrets`, and here KeePassXC owns it,
+so those passwords land in the same database as the ones you type yourself
+and travel with it (through [`syncthing`](#syncthing)) to every machine.
+There is no gnome-keyring: a second store for the same kind of secret, with a
+second password to unlock it, is exactly what this avoids.
+
+Three things have to be true, and the mixin does the first two:
+
+1. `FdoSecrets/Enabled=true` in `keepassxc.ini`. It is **off** in KeePassXC's
+   defaults, and without it KeePassXC never claims the name. KeePassXC writes
+   that file itself whenever a setting changes, so it can't be a read-only
+   link from the generation like the [`dotfiles`](#dotfiles) files are;
+   instead `sixos-secrets` edits the one key it needs and copies every other
+   line through untouched.
+
+   This is the one setting it writes **at every login**, rather than only when
+   it is missing, and the reason is KeePassXC itself: when claiming
+   `org.freedesktop.secrets` fails it answers by turning the setting off and
+   saving that. A second KeePassXC starting while one already holds the name
+   is enough -- and a stale `/tmp/keepassxc-<user>.lock` is enough to cause
+   *that*, since the single-instance lock is per user and lives outside your
+   home. Nothing says so out loud, so from then on programs quietly have
+   nowhere to put a password and the only hint is that saving stopped
+   working. Putting it back each login means a machine cannot end up silently
+   without a keyring; the GUI toggle still works for as long as the session
+   lasts.
+2. KeePassXC running. It registers the name itself rather than being started
+   on demand, so `mango-session` starts it at login (through
+   `sixos-await-mango`, since it draws a window -- see
+   [services.md](services.md#programs-that-run-with-your-session)) and stops
+   it when mango exits. A `org.freedesktop.secrets.service` file is installed
+   as well, so a program that asks for a secret while KeePassXC is *not*
+   running starts it instead of failing.
+3. **A group in the database marked as exposed**, in Database Settings ->
+   Secret Service Integration. That setting lives inside the `.kdbx`, so no
+   amount of configuration here can do it -- it is done once, by hand, in the
+   GUI. Until then the bus name is there and every request is answered with
+   an empty list of collections, which a program reads as "nowhere to store
+   this", the same as having no keyring at all. It is not an error and
+   nothing logs one, which is why it is easy to miss.
+
+The other four settings are written **only when they are absent**, and are
+yours to change afterwards -- none of them can break the keyring:
+
+| setting | why |
+| --- | --- |
+| `GUI/MinimizeOnClose` | closing the window would otherwise quit KeePassXC and take the keyring with it |
+| `GUI/MinimizeOnStartup` | logging in should not open a password manager in your face |
+| `SSHAgent/Enabled` | an entry carrying a private key is offered to the session's ssh-agent instead of the key sitting unencrypted in `~/.ssh`. Does nothing until an entry actually has one |
+| `Browser/Enabled` | the `keepassxc-proxy` end of browser integration. Does nothing until the extension is installed on the other side |
+
+There is no tray icon -- mango provides no `StatusNotifierWatcher` -- and
+KeePassXC handles that by minimising the window rather than hiding it (it
+checks, so the window can never become unreachable); `Super+Shift+K` raises
+it again.
+
+`Security/LockDatabaseIdle` is left at KeePassXC's default: the database
+locks after 15 minutes of nothing happening, and the next program to ask for
+a secret makes KeePassXC ask you to unlock it. That is a deliberate default,
+not a gap -- change it in Settings -> Security if you would rather it stayed
+open.
 
 ## The menu
 
@@ -478,6 +605,7 @@ are the rest of it.
 | `sixos-emoji` | `Super+E` | an emoji: copied, and typed into the window that had the keyboard (`wtype`). `Alt+C` only copies |
 | `sixos-emoji kaomoji` | `Super+Shift+E` | the same for `¯\_(ツ)_/¯` and the hundred others in [`kaomoji.txt`](../mixins/desktop/menu/kaomoji.txt) |
 | `sixos-pass` | `Super+K` | a KeePassXC entry's password on the clipboard for 45 seconds; `Alt+U` copies the user name. Only on a host with the [`apps`](#apps) mixin, which is where KeePassXC comes from |
+| KeePassXC's window | `Super+Shift+K` | raises the KeePassXC that is already running as [the keyring](#the-keyring) (a second `keepassxc` raises the first rather than starting another). Also only with the [`apps`](#apps) mixin |
 | `sixos-windows` | `Super+W` | jump to a window, the ones hidden in the scratchpad included; hide the focused one, or toggle the scratchpad |
 | `sixos-layout` | `Super+S` | save which workspace every window is on under a name, and put it back later. `Alt+D` in the menu deletes one |
 | `sixos-session` | `Super+X` | lock, log out, suspend, reboot, power off — the last three ask again first |
@@ -843,6 +971,10 @@ KeePassXC (passwords) and Discord. Discord isn't free software, so it is
 listed as allowed in [`lib/sources.nix`](../lib/sources.nix); it runs on
 Wayland through the `NIXOS_OZONE_WL` that [`desktop`](#desktop) sets.
 
+On a host that also has [`desktop`](#desktop), KeePassXC is more than one of
+the programs: it is the machine's [keyring](#the-keyring). Dropping this
+mixin leaves that host with none.
+
 ## `dotfiles`
 
 [`mixins/dotfiles.nix`](../mixins/dotfiles.nix) · listed by `profiles.personal`
@@ -967,7 +1099,21 @@ zsh: completion, a history, and zsh's own `%m%#` prompt.
 | --- | --- | --- |
 | `/etc/zshenv` | every zsh, first of all | sets `ZDOTDIR` to `~/.config/zsh`, where [`dotfiles`](#dotfiles) links `dotfiles/zsh` — so `$ZDOTDIR/.zshrc` is my file, and on a host without that mixin there is simply nothing there. Nothing else goes in here: a script, or a shell started inside `nix-shell`, must not have its `PATH` rewritten under it. (nixpkgs' zsh has a compiled-in `zshenv` of its own, in the store, whose only job is to source this one.) |
 | `/etc/zprofile` | a *login* shell | sources `/etc/profile` in `sh` emulation: `PATH`, `XDG_DATA_DIRS`, the certificates, `NIX_PATH`, `LANG`. Without it a zsh login on the console would have no `PATH` at all. A desktop login doesn't go through it — the session's environment comes from `mango-session` ([`desktop`](#desktop)) |
-| `/etc/zshrc` | every *interactive* zsh, before `$ZDOTDIR/.zshrc` | completion (`compinit`, case-insensitive, menu selection) and a history file. Not taste: a shell with no completion and no history is a worse shell, not a plainer one — and anything in `$ZDOTDIR/.zshrc` overrides it |
+| `/etc/zshrc` | every *interactive* zsh, before `$ZDOTDIR/.zshrc` | completion and a history file. Not taste: a shell with no completion and no history is a worse shell, not a plainer one — and anything in `$ZDOTDIR/.zshrc` overrides it |
+
+**What `/etc/zshrc` sets up.** `compinit`, and then the completion any zsh
+user would want:
+
+| | |
+| --- | --- |
+| Tab, then Tab again | complete, then walk the matches with the arrow keys (`menu select`) |
+| what counts as a match | any case; a word you are in the middle of (`--colo` → `--color`, with `complete_in_word`); and a missing prefix before a `.`, `_` or `-` (`cfg` → `my-cfg`) |
+| how they are shown | in labelled groups — files, options, parameters — with the labels in bold, rather than one undifferentiated list |
+| the slow ones | cached (`use-cache`), since completions a program ships (git, cargo, nix) take a moment to work out |
+
+The *look* of typing — the greyed-out suggestion from your history, a command
+red until it exists — is not here: those are plugins, and taste
+([`personal`](#personal)).
 
 Nothing writes next to `$ZDOTDIR/.zshrc` — a link into the generation, or
 into the git clone where it is live ([`dotfiles-live`](#dotfiles)), and a
@@ -989,6 +1135,8 @@ last and anyone else leaves out.
 | what | note |
 | --- | --- |
 | **Helix's keys in the command line** | [zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode): modes (normal, select, insert), selections and multi-cursor, registers, `y`/`p` through the system clipboard, undo with its selection history, `Alt+Enter` for multi-line editing — the editor you already use, at the prompt. Pinned in [`pins.json`](../pins.json) and built from its own `default.nix`; it goes into `sw`, and `dotfiles/zsh/.zshrc` sources it from `/run/current-system/sw/share/zsh-helix-mode/`. Only on a host that has [`zsh`](#zsh) (`has-mixin`) |
+| **The rest of the line, greyed out** | [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions): what you typed last time, suggested as you type; a right arrow (or `l` in normal mode) takes it. It knows nothing of Helix's keys on its own, so `.zshrc` tells it which of them move the cursor (`ZSH_AUTOSUGGEST_ACCEPT_WIDGETS`) and which replace the line (`..._CLEAR_WIDGETS`) — the lists are zsh-helix-mode's own compatibility note. Accepting a word at a time is left out on purpose: it stops one character short |
+| **A command red until it exists** | [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting): also unclosed quoting, and paths that are really there. It must be sourced *after* zsh-helix-mode and then hand the selection highlight back with `zhm-add-update-region-highlight-hook`, or typing over a selection shows no selection |
 | **The ly look** | the colour-mixing animation, the big clock, `vi_mode`, the box title. Only if the host has [`desktop`](#desktop), and it only fills in: the host's own `ly-settings` wins, and so does what another mixin already asked for — [`fingerprint`](#fingerprint)'s `allow_empty_password`, for instance |
 
 | setting | default | what it is |
@@ -997,8 +1145,12 @@ last and anyone else leaves out.
 
 The prompt is `⌠~⌡ †`, the dagger magenta after a command that worked and
 red after one that failed; it is in
-[`dotfiles/zsh/.zshrc`](../dotfiles/zsh/.zshrc), with the line that sources
-the plugin. The clipboard keys use `wl-copy` and `wl-paste`, which
+[`dotfiles/zsh/.zshrc`](../dotfiles/zsh/.zshrc), which also sources the three
+zsh plugins — in that order, which is the one their own documentation asks
+for: Helix keys, then suggestions, then highlighting last of all. That file
+is live ([`dotfiles-live`](#dotfiles)), so the wiring is yours to change
+without a rebuild; each `source` is guarded by a test, so a machine without
+this mixin falls through them. The clipboard keys use `wl-copy` and `wl-paste`, which
 [`desktop`](#desktop) installs; with no Wayland session the plugin leaves
 them empty and yanks stay in its own registers.
 
