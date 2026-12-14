@@ -59,9 +59,9 @@ let
     inherit (pins.septabee-nix) sha256;
   };
 
-  # Helix's keybindings for zsh, as a plugin to source; mixins/zsh.nix
-  # builds it with its own default.nix (which installs the .zsh files into
-  # share/zsh-helix-mode).
+  # Helix's keybindings for zsh, as a plugin to source.  Taste, not
+  # function, so it is mixins/personal.nix that builds it, with its own
+  # default.nix (which installs the .zsh files into share/zsh-helix-mode).
   zsh-helix-mode = builtins.fetchTarball {
     name = "zsh-helix-mode";
     url = "${pins.zsh-helix-mode.url}/archive/${pins.zsh-helix-mode.rev}.tar.gz";

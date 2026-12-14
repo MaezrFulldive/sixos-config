@@ -145,7 +145,10 @@ Take them from a copy of the same nixpkgs that allows them:
 ```
 
 There is no home-manager. Your dotfiles are ordinary files in your home
-directory.
+directory — the [`dotfiles`](mixins-reference.md#dotfiles) mixin links the
+ones kept in [`dotfiles/`](../dotfiles) into `~/.config`, and they, like
+every other preference here, come with `profiles.personal`
+([function and taste](mixins.md#function-and-taste)).
 
 ## The desktop
 

@@ -1,23 +1,18 @@
-# Zsh as the interactive shell, with Helix keybindings.
+# Zsh as the login shell.  Function only: the shell itself, and the three
+# files that make a zsh on this system behave like a shell at all.  My own
+# prompt and Helix's keybindings are taste and live elsewhere --
+# dotfiles/zsh/.zshrc and mixins/personal.nix
+# (docs/mixins.md#function-and-taste).
 #
-#   zsh                     the shell itself (nixpkgs' zsh, from the desktop
-#                           pin), and your login shell: /etc/passwd says so
-#   zsh-helix-mode          Helix's keys in the command line -- modes,
-#                           selections, multi-cursor, registers, undo
-#                           (https://github.com/Multirious/zsh-helix-mode,
-#                           pinned in ../pins.json like every other source)
-#   dotfiles/zsh/.zshrc     the prompt, the history, completion, and the
-#                           line that sources the plugin: your own file,
-#                           linked into ~/.config/zsh by the dotfiles mixin
-#
-# How zsh finds that file.  zsh reads nothing of bash's: no /etc/profile, no
-# ~/.bashrc.  Its own two global files are put in /etc here, each a link into
-# /run/current-system (the zsh-etc target below), so they follow every
-# switch:
+# zsh reads nothing of bash's: no /etc/profile, no ~/.bashrc.  Its own global
+# files are put in /etc here, each a link into /run/current-system (the
+# zsh-etc target below), so they follow every switch:
 #
 #   /etc/zshenv     every zsh reads it, first of all: it sets ZDOTDIR to
-#                   ~/.config/zsh, which is where the dotfiles mixin puts
-#                   dotfiles/zsh -- so $ZDOTDIR/.zshrc is that file.
+#                   ~/.config/zsh, so a host with the dotfiles mixin finds
+#                   dotfiles/zsh/.zshrc there.  Nothing else -- a script, or
+#                   a shell inside `nix-shell`, must not have its PATH
+#                   rewritten under it.
 #                   (nixpkgs' zsh has its own compiled-in zshenv, in the
 #                   store, whose job is to source this one.)
 #   /etc/zprofile   a *login* shell reads it, and it sources /etc/profile:
@@ -25,6 +20,11 @@
 #                   Without it a zsh login on the console would have no PATH
 #                   at all.  (A desktop login gets its environment from
 #                   mango-session instead, mixins/desktop/session.nix.)
+#   /etc/zshrc      every *interactive* zsh reads it, before ~/.config/zsh's:
+#                   completion and a history file.  Not taste -- a shell
+#                   with no completion and no history is a worse shell, not
+#                   a plainer one -- and a $ZDOTDIR/.zshrc overrides any of
+#                   it.
 #
 # Root keeps busybox ash from sixos and bash from the base mixin: a broken
 # ~/.config/zsh must never be able to lock you out of a root shell.
@@ -33,7 +33,7 @@
 #   zsh-login-shell   whether zsh is your login shell (default true).  With
 #                     false it is only installed, and `zsh` starts it; your
 #                     login shell stays bash.
-{ lib, settings, host, pkgs, desktop-pkgs, sources, ... }:
+{ lib, settings, host, pkgs, desktop-pkgs, ... }:
 
 let
   p = desktop-pkgs;
@@ -41,25 +41,22 @@ let
   username = settings.username;
   login-shell = settings.zsh-login-shell or true;
 
-  # The plugin, built by its own default.nix (it installs the two .zsh files
-  # into share/zsh-helix-mode).  It goes into `sw`, so the path the zshrc
-  # sources is /run/current-system/sw/share/zsh-helix-mode/... on every
-  # machine, and follows each switch instead of naming a store path.
-  zsh-helix-mode = p.callPackage sources.zsh-helix-mode { };
-
   bb = "${pkgs.busybox}/bin";
+
+  # The files a user's own zsh writes: never next to $ZDOTDIR/.zshrc, which
+  # is a read-only link into the store on a host with the dotfiles mixin.
+  cache = "\${XDG_CACHE_HOME:-$HOME/.cache}/zsh";
+  data = "\${XDG_DATA_HOME:-$HOME/.local/share}/zsh";
 in
 [{
-  sw.__input.paths.__append = [ p.zsh zsh-helix-mode ];
+  sw.__input.paths.__append = [ p.zsh ];
 
   extra-configuration-links = {
-    # Read by every zsh, interactive or not, so it only says where the rest
-    # is -- nothing that a script, or a shell inside `nix-shell`, would mind
-    # having changed under it (PATH belongs in zprofile, below).
     "etc/zsh/zshenv".__assign = p.writeText "zshenv" ''
-      # Where this machine keeps zsh's files: ~/.config/zsh, which is a link
-      # to dotfiles/zsh in the configuration (mixins/dotfiles.nix).  So
-      # ~/.config/zsh/.zshrc is what an interactive zsh reads.
+      # Where this machine keeps zsh's files: ~/.config/zsh, which the
+      # dotfiles mixin links to dotfiles/zsh in the configuration.  So
+      # ~/.config/zsh/.zshrc is what an interactive zsh reads after
+      # /etc/zshrc.  A host without that mixin simply has no file there.
       : ''${ZDOTDIR:=$HOME/.config/zsh}
       export ZDOTDIR
     '';
@@ -71,18 +68,42 @@ in
     "etc/zsh/zprofile".__assign = p.writeText "zprofile" ''
       [ -r /etc/profile ] && emulate sh -c 'source /etc/profile'
     '';
+
+    # What any zsh wants, whoever's zsh it is: completion, and a history
+    # that survives the terminal closing.  Both write under $HOME, never
+    # next to $ZDOTDIR/.zshrc (read-only, in the store).  A user's own
+    # .zshrc is read after this and can change all of it.
+    "etc/zsh/zshrc".__assign = p.writeText "zshrc" ''
+      # History: shared between every open terminal, written as each command
+      # finishes rather than when the shell exits, and duplicates dropped.
+      HISTFILE=${data}/history
+      HISTSIZE=100000
+      SAVEHIST=100000
+      ${bb}/mkdir -p "''${HISTFILE:h}"
+      setopt share_history hist_ignore_all_dups hist_ignore_space hist_reduce_blanks
+
+      # Completion.  compinit's dump file would land in $ZDOTDIR, which is
+      # read-only, so it goes to the cache directory.
+      ${bb}/mkdir -p "${cache}"
+      autoload -Uz compinit
+      compinit -d "${cache}/zcompdump"
+      zstyle ':completion:*' menu select                      # arrow keys through the matches
+      zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'  # case-insensitive
+      zstyle ':completion:*' use-cache on
+      zstyle ':completion:*' cache-path "${cache}"
+    '';
   };
 
   # /etc/zshenv -> /run/current-system/etc/zsh/zshenv, and the same for
-  # zprofile: zsh looks for both under /etc and nowhere else (its compiled-in
-  # one, in the store, sources /etc/zshenv).  Like the base mixin's etc-ssl,
-  # the links themselves never change -- they point into /run/current-system,
-  # so what they hold follows every switch -- and a real file at either path
-  # is left alone.
+  # zprofile and zshrc: zsh looks for them under /etc and nowhere else (its
+  # compiled-in zshenv, in the store, sources /etc/zshenv).  Like the base
+  # mixin's etc-ssl, the links themselves never change -- they point into
+  # /run/current-system, so what they hold follows every switch -- and a real
+  # file at any of those paths is left alone.
   targets.zsh-etc.__assign = host.six.mkOneshot {
     up = pkgs.writeScript "zsh-etc-up" ''
       #!${pkgs.runtimeShell}
-      for f in zshenv zprofile; do
+      for f in zshenv zprofile zshrc; do
         want=/run/current-system/etc/zsh/$f
         if [ -L /etc/$f ]; then
           [ "$(${bb}/readlink /etc/$f)" = "$want" ] ||

@@ -13,14 +13,24 @@ Installing is [sixos-laptop](https://github.com/MaezrFulldive/sixos-laptop)'s
 job: its installer clones this repository onto the new disk as `/etc/sixos`
 and builds the host from it.
 
+**Function and taste are kept apart.** Everything that makes a machine work
+-- the boot, the network, the services, the desktop, which programs are
+installed -- is in the ordinary mixins and profiles. Everything that is
+merely how *I* like it -- my configuration files, my prompt, my
+keybindings, my login screen -- is `profiles.personal`, which my hosts list
+last. Want these programs and none of my defaults? Drop that one name from
+your host file: the machine still builds, boots, logs in and runs the same
+programs, each with its own defaults instead of mine
+([docs/mixins.md](docs/mixins.md#function-and-taste)).
+
 ## Layout
 
 | | |
 | --- | --- |
 | [`hosts/`](hosts) | one file per machine, named after it: its settings and its list of mixins. `slave1` (ThinkPad X280, programming and art), `falcon` (ThinkPad Yoga 260, art) |
-| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `zsh`, `art`, `fingerprint`, `sshd` ([docs/mixins.md](docs/mixins.md)) |
-| [`dotfiles/`](dotfiles) | your helix, foot, mango, mako and zsh configs, linked into `~/.config` by the `dotfiles` mixin |
-| [`profiles/`](profiles) | lists of mixins that machines share: `common` (every machine), `server`, `laptop` (the desktop, the touchscreen and the fingerprint reader) |
+| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `zsh`, `art`, `fingerprint`, `sshd`, and `personal` (my defaults) ([docs/mixins.md](docs/mixins.md)) |
+| [`dotfiles/`](dotfiles) | my helix, foot, mango, mako and zsh configs, linked into `~/.config` by the `dotfiles` mixin (taste: `profiles.personal`) |
+| [`profiles/`](profiles) | lists of mixins that machines share: `common` (every machine), `server`, `laptop` (the desktop, the touchscreen and the fingerprint reader), `personal` (my files and my defaults -- the one to leave out) |
 | [`modules/`](modules) | services of our own, next to sixos's: NetworkManager, wpa_supplicant, the D-Bus system bus, polkit, fprintd, Syncthing, earlyoom ([docs/services.md](docs/services.md)) |
 | [`site/`](site) | what sixos reads besides the hosts: `overlay.nix` (every machine at once), `globals.nix`, `subnets.nix`, `tags.nix` |
 | [`pins.json`](pins.json) | every external source: which sixos, which nixpkgs, and our own repositories (the fingerprint driver, Septabee), updated weekly (below) |
@@ -43,8 +53,8 @@ A host:
 
   # the laptop profile (the generic default, the desktop, the touchscreen,
   # the fingerprint reader, browsers, apps, Syncthing), then what only this
-  # machine has
-  mixins = profiles.laptop ++ (with mixins; [ dev zsh art ]);
+  # machine has, then my own files and defaults -- taste last
+  mixins = profiles.laptop ++ (with mixins; [ dev zsh art ]) ++ profiles.personal;
 }
 ```
 
@@ -83,7 +93,7 @@ pinned:
 | base system (s6, busybox, doas, nix) | nixpkgs, as pinned by sixos | [`38edd08881ce`](https://github.com/NixOS/nixpkgs/commit/38edd08881ce4dc24056eec173b43587a93c990f) |
 | fingerprint driver (mixins/fingerprint.nix) | [github.com/MaezrFulldive/thinkpadx280-fprintd](https://github.com/MaezrFulldive/thinkpadx280-fprintd) `main` | [`9d8a7c8ee39e`](https://github.com/MaezrFulldive/thinkpadx280-fprintd/commit/9d8a7c8ee39ed2c94eac4cd098a5163885d31090) |
 | Septabee (mixins/art/default.nix) | [github.com/MaezrFulldive/septabee-nix](https://github.com/MaezrFulldive/septabee-nix) `main` | [`4598ad0e908f`](https://github.com/MaezrFulldive/septabee-nix/commit/4598ad0e908f199dd90b80d0078f252d92e43bfa) |
-| zsh-helix-mode (mixins/zsh.nix) | [github.com/Multirious/zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode) `main` | [`e8d4940588f9`](https://github.com/Multirious/zsh-helix-mode/commit/e8d4940588f9809ab5658aa7c9c664921d547879) |
+| zsh-helix-mode (mixins/personal.nix) | [github.com/Multirious/zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode) `main` | [`e8d4940588f9`](https://github.com/Multirious/zsh-helix-mode/commit/e8d4940588f9809ab5658aa7c9c664921d547879) |
 <!-- pins:end -->
 
 - **Every Monday** the [update workflow](.github/workflows/update.yml) moves

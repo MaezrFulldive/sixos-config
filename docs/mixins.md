@@ -49,10 +49,11 @@ starts, and what it needs from the others.
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser if there is no Helium (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
 | [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
-| [`dotfiles`](../mixins/dotfiles.nix) | your configs from [`dotfiles/`](../dotfiles) (helix, foot, mango, mako, instantmenu, zsh), linked into `~/.config` for you and (helix) root; your ly look | `dotfiles`, `ly-settings` |
+| [`dotfiles`](../mixins/dotfiles.nix) | the mechanism: each [`dotfiles/<program>`](../dotfiles) (helix, foot, mango, mako, instantmenu, zsh) linked into `~/.config` for you and (helix) root. The files in there are mine, so [`profiles.personal`](#function-and-taste) is what lists it | `dotfiles` |
+| [`personal`](../mixins/personal.nix) | my defaults that aren't files: Helix's keys in the zsh command line ([zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode)) and the ly login screen's look. **Taste, not function** — [below](#function-and-taste) | `ly-settings` |
 | [`syncthing`](../mixins/syncthing.nix) | Syncthing, running as you from boot; set it up at <http://127.0.0.1:8384> | `username` |
 | [`dev`](../mixins/dev.nix) | Helix with rust-analyzer, clangd and taplo; Rust (cargo, clippy, rustfmt), gcc, make, cmake, bear, gdb, lldb; Claude Code | |
-| [`zsh`](../mixins/zsh.nix) | zsh as your login shell, with Helix's keybindings in the command line ([zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode), pinned in [`pins.json`](../pins.json)); the prompt, history and completion are [`dotfiles/zsh/.zshrc`](../dotfiles/zsh/.zshrc) | `zsh-login-shell` |
+| [`zsh`](../mixins/zsh.nix) | zsh as your login shell, with the `/etc` files it needs (`ZDOTDIR`, the login environment, completion and a history). The prompt and Helix's keys are taste: [`dotfiles/zsh/.zshrc`](../dotfiles/zsh/.zshrc) and `personal` | `zsh-login-shell` |
 | [`art`](../mixins/art/default.nix) | Krita, GIMP, Blender, and Septabee from [septabee-nix](https://github.com/MaezrFulldive/septabee-nix) (pinned in [`pins.json`](../pins.json); it downloads upstream's build itself) | `septabee-variant` |
 | [`fingerprint`](../mixins/fingerprint.nix) | fingerprint login at ly (empty password, Enter, touch): fprintd, polkit, the PAM setup; `fprintd-enroll` as you | `fingerprint-driver` (`"stock"` or `"validity"`) |
 | [`sshd`](../mixins/sshd.nix) | sshd, key logins only, for pushing updates from another machine | |
@@ -62,12 +63,47 @@ The defaults of the settings several mixins share (`uid = 1000`,
 [every setting](mixins-reference.md#every-setting) lists all of them in one
 table.
 
+## Function and taste
+
+This configuration is meant to be usable by someone who wants these
+programs and none of my defaults, so the two are kept apart:
+
+- **Function** is everything that makes a machine work: the boot, the
+  network, the services, the desktop, and which programs are installed.
+  `profiles.common`, `profiles.laptop`, `profiles.server` and every mixin
+  they list are function only.
+- **Taste** is how I like those programs set up: my configuration files, my
+  prompt, my keybindings, my login screen. All of it is
+  [`profiles.personal`](../profiles/personal.nix) -- the
+  [`dotfiles`](../mixins/dotfiles.nix) mixin (which links
+  [`dotfiles/`](../dotfiles) into `~/.config`) and
+  [`personal`](../mixins/personal.nix) (the defaults that aren't files) --
+  and my hosts list it **last**:
+
+```nix
+  mixins = profiles.laptop ++ (with mixins; [ dev zsh art ]) ++ profiles.personal;
+```
+
+Drop that one name from a host file and you have the same machine: it
+builds, boots, logs in, plays sound and runs the same programs, each with
+its own defaults instead of mine. Nothing in `mixins/` reaches into
+`dotfiles/`, and nothing outside `profiles.personal` sets a preference.
+
+The line runs through programs, not around them. zsh is function -- it's a
+shell, you asked for it -- so `mixins/zsh.nix` installs it, makes it your
+login shell and gives it the `/etc` files it needs to work at all
+(completion, a history file, the login environment). The prompt in
+`dotfiles/zsh/.zshrc` and Helix's keybindings from `mixins/personal.nix` are
+taste, and a host without them gets a plain, working zsh.
+
 ## Order
 
 Mixins are applied in the order of the list, and a later one can change
 anything an earlier one set: there are no priorities like NixOS's
 `mkForce`, the last one wins. `base` comes first (it sets up the package
-sets everything else uses); machine-specific things go last.
+sets everything else uses); machine-specific things go next, and
+`profiles.personal` last of all, since taste is what should win over a
+default somebody else chose.
 
 A mixin can ask whether the host has another one: `desktop` makes Helium
 the default browser when the host has the `helium` mixin, and `boot-uefi`
@@ -140,7 +176,8 @@ A profile is a list of mixins that several machines share, in
 | --- | --- | --- |
 | [`common`](../profiles/common.nix) | `base boot-uefi network rescue-tools` | every machine: the generic default |
 | [`server`](../profiles/server.nix) | `common` + `sshd` | machines without a screen |
-| [`laptop`](../profiles/laptop.nix) | `common` + `sound desktop touchscreen qutebrowser apps syncthing dotfiles fingerprint` (`firefox` is listed, commented out) | every laptop |
+| [`laptop`](../profiles/laptop.nix) | `common` + `sound desktop touchscreen qutebrowser apps syncthing fingerprint` (`firefox` is listed, commented out) | every laptop |
+| [`personal`](../profiles/personal.nix) | `dotfiles personal` | my machines, and nobody else's: [below](#function-and-taste) |
 
 Both laptops here have a touch panel and a fingerprint reader, so both of
 those mixins are in the profile. What only one machine has goes after it, in

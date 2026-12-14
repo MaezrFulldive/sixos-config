@@ -28,7 +28,7 @@ README = os.path.join(ROOT, "README.md")
 OWN_REPOS = {
     "thinkpadx280-fprintd": "fingerprint driver (mixins/fingerprint.nix)",
     "septabee-nix": "Septabee (mixins/art/default.nix)",
-    "zsh-helix-mode": "zsh-helix-mode (mixins/zsh.nix)",
+    "zsh-helix-mode": "zsh-helix-mode (mixins/personal.nix)",
 }
 
 

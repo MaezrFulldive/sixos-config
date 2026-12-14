@@ -1,13 +1,14 @@
 # Your own configuration files, from ../dotfiles/<program>, put in place
 # on every machine: ~/.config/<program> becomes a link to
 # /run/current-system/etc/dotfiles/<program>, so it changes with each
-# `sixos-rebuild switch`.  Also your look of the ly login screen.
+# `sixos-rebuild switch`.
 #
 #   dotfiles/helix        Helix (also root's, for `doas hx`)
 #   dotfiles/foot         the terminal
 #   dotfiles/mango        the compositor (it `source=`s /etc/mango/sixos.conf)
 #   dotfiles/instantmenu  the menu's font and colours (mixins/desktop/menu)
 #   dotfiles/mako         notifications
+#   dotfiles/zsh          the shell's prompt and its Helix keys (mixins/zsh.nix)
 #
 # To change one: edit it in dotfiles/ (in /etc/sixos, or a clone), then
 # `sixos-rebuild switch`; the links are read-only.  A program that writes
@@ -16,12 +17,17 @@
 # A real file or directory already at ~/.config/<program> is moved aside
 # to ~/.config/<program>.before-dotfiles once, not deleted.
 #
+# This mixin is only the mechanism, so it stays useful to someone who puts
+# their own files in dotfiles/.  The files in there are mine, which makes
+# them taste, so it is profiles.personal that lists this mixin -- together
+# with mixins/personal.nix, which holds the defaults that aren't files
+# (docs/mixins.md#function-and-taste).
+#
 # Settings (hosts/<name>.nix):
 #   dotfiles      which programs' files each user gets; by default you get
 #                 every directory in dotfiles/, root gets helix:
 #                 { me = [ "helix" "foot" ]; root = [ "helix" ]; }
-#   ly-settings   still wins over the ly look below
-{ lib, name, settings, host, pkgs, desktop-pkgs, has-mixin, ... }:
+{ lib, name, settings, host, pkgs, desktop-pkgs, ... }:
 
 let
   dir = ../dotfiles;
@@ -46,7 +52,7 @@ let
   '';
 in
 assert missing == [ ] || throw "hosts/${name}.nix: dotfiles: no dotfiles/${builtins.head missing} in sixos-config";
-[{
+{
   extra-configuration-links = lib.listToAttrs (map
     (program: lib.nameValuePair "etc/dotfiles/${program}" {
       __assign = builtins.path { path = dir + "/${program}"; name = "dotfiles-${program}"; };
@@ -84,17 +90,3 @@ assert missing == [ ] || throw "hosts/${name}.nix: dotfiles: no dotfiles/${built
   };
 
 }
-
-# The ly look (a host's own ly-settings win over it)
-(lib.optionalAttrs (has-mixin "desktop") {
-  targets.ly.__input.settings = s: {
-    animation = "colormix";
-    bigclock = "fa";
-    blank_box = false;
-    box_title = "WELCOME ALEXANDER";
-    vi_mode = true;
-    doom_top_color = "0x00FF0000";
-    doom_middle_color = "0x00FFFF00";
-  } // s;
-})
-]
