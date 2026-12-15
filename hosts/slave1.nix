@@ -85,6 +85,7 @@
     zsh            # zsh as the login shell (its prompt and keys: profiles.personal)
     art            # Krita, GIMP, Blender, Septabee
     helium         # Chromium fork, with Widevine for DRM streams; opens links
+    discord-phoenix # Discord's native client (patched), next to apps' Discord
 
     # Anything else, as an inline mixin, e.g. a service:
     # ({ host, ... }: {

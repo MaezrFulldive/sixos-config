@@ -28,12 +28,12 @@ programs, each with its own defaults instead of mine
 | | |
 | --- | --- |
 | [`hosts/`](hosts) | one file per machine, named after it: its settings and its list of mixins. `slave1` (ThinkPad X280, programming and art), `falcon` (ThinkPad Yoga 260, art) |
-| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `zsh`, `art`, `fingerprint`, `sshd`, and `personal` (my defaults) ([docs/mixins.md](docs/mixins.md)) |
+| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `discord-phoenix`, `syncthing`, `dev`, `zsh`, `art`, `fingerprint`, `sshd`, and `personal` (my defaults) ([docs/mixins.md](docs/mixins.md)) |
 | [`dotfiles/`](dotfiles) | my helix, foot, mango, mako and zsh configs, linked into `~/.config` by the `dotfiles` mixin (taste: `profiles.personal`) |
 | [`profiles/`](profiles) | lists of mixins that machines share: `common` (every machine), `server`, `laptop` (the desktop, the touchscreen and the fingerprint reader), `personal` (my files and my defaults -- the one to leave out) |
 | [`modules/`](modules) | services of our own, next to sixos's: NetworkManager, wpa_supplicant, the D-Bus system bus, polkit, fprintd, Syncthing, earlyoom ([docs/services.md](docs/services.md)) |
 | [`site/`](site) | what sixos reads besides the hosts: `overlay.nix` (every machine at once), `globals.nix`, `subnets.nix`, `tags.nix` |
-| [`pins.json`](pins.json) | every external source: which sixos, which nixpkgs, and our own repositories (the fingerprint driver, Septabee), updated weekly (below) |
+| [`pins.json`](pins.json) | every external source: which sixos, which nixpkgs, which Claude Code, and the repositories that package a program of their own (the fingerprint driver, Septabee, Discord Phoenix), updated weekly (below) |
 | [`patches/sixos/`](patches/sixos) | our changes to sixos, applied to the pinned upstream at build time |
 | [`default.nix`](default.nix), [`lib/`](lib) | the glue: `nix-build -A hosts.<name>.configuration` builds a machine |
 
@@ -94,6 +94,8 @@ pinned:
 | Claude Code (mixins/dev.nix) | [downloads.claude.ai](https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.json) `latest` | `2.1.347` |
 | fingerprint driver (mixins/fingerprint.nix) | [github.com/MaezrFulldive/thinkpadx280-fprintd](https://github.com/MaezrFulldive/thinkpadx280-fprintd) `main` | [`9d8a7c8ee39e`](https://github.com/MaezrFulldive/thinkpadx280-fprintd/commit/9d8a7c8ee39ed2c94eac4cd098a5163885d31090) |
 | Septabee (mixins/art/default.nix) | [github.com/MaezrFulldive/septabee-nix](https://github.com/MaezrFulldive/septabee-nix) `main` | [`4598ad0e908f`](https://github.com/MaezrFulldive/septabee-nix/commit/4598ad0e908f199dd90b80d0078f252d92e43bfa) |
+| Discord Phoenix (mixins/discord-phoenix.nix) | [github.com/Nishimara/nix-discord-phoenix-patched](https://github.com/Nishimara/nix-discord-phoenix-patched) `main` | [`26f466bed518`](https://github.com/Nishimara/nix-discord-phoenix-patched/commit/26f466bed5184ef92f1da44a45e8a962cdf0011e) |
+| DiscordPhoenixPatcher (mixins/discord-phoenix.nix) | [github.com/Vendicated/DiscordPhoenixPatcher](https://github.com/Vendicated/DiscordPhoenixPatcher) `main` | [`7c23b6f90895`](https://github.com/Vendicated/DiscordPhoenixPatcher/commit/7c23b6f9089541c945c53e6f17e3625af518eba9) |
 | zsh-helix-mode (mixins/personal.nix) | [github.com/Multirious/zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode) `main` | [`e8d4940588f9`](https://github.com/Multirious/zsh-helix-mode/commit/e8d4940588f9809ab5658aa7c9c664921d547879) |
 <!-- pins:end -->
 

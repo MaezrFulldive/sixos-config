@@ -54,6 +54,9 @@ let
     config.allowUnfreePredicate = p: builtins.elem (p.pname or (builtins.parseDrvName p.name).name) [
       "claude-code"   # mixins/dev.nix
       "discord"       # mixins/apps.nix
+      # mixins/discord-phoenix.nix: Discord's own native client, downloaded
+      # from Discord and patched; nix-discord-phoenix-patched marks it unfree
+      "discord-phoenix"
       # mixins/art: upstream publishes no license for Septabee, so
       # septabee-nix marks it unfree (both the FHS wrapper and the archive)
       "septabee"
@@ -77,6 +80,22 @@ let
     name = "septabee-nix";
     url = "${pins.septabee-nix.url}/archive/${pins.septabee-nix.rev}.tar.gz";
     inherit (pins.septabee-nix) sha256;
+  };
+
+  # Discord Phoenix, packaged in nix-discord-phoenix-patched: it downloads
+  # Discord's own build and patches it with DiscordPhoenixPatcher, which is
+  # fetched separately (upstream's flake takes it as an input of its own).
+  # mixins/discord-phoenix.nix
+  discord-phoenix-nix = builtins.fetchTarball {
+    name = "discord-phoenix-nix";
+    url = "${pins.discord-phoenix-nix.url}/archive/${pins.discord-phoenix-nix.rev}.tar.gz";
+    inherit (pins.discord-phoenix-nix) sha256;
+  };
+
+  discord-phoenix-patcher = builtins.fetchTarball {
+    name = "discord-phoenix-patcher";
+    url = "${pins.discord-phoenix-patcher.url}/archive/${pins.discord-phoenix-patcher.rev}.tar.gz";
+    inherit (pins.discord-phoenix-patcher) sha256;
   };
 
   # Helix's keybindings for zsh, as a plugin to source.  Taste, not
@@ -120,5 +139,6 @@ let
 in
 {
   inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file
-    thinkpadx280-fprintd septabee-nix zsh-helix-mode;
+    thinkpadx280-fprintd septabee-nix zsh-helix-mode
+    discord-phoenix-nix discord-phoenix-patcher;
 }

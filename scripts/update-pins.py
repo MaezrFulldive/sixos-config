@@ -22,12 +22,15 @@ PINS = os.path.join(ROOT, "pins.json")
 README = os.path.join(ROOT, "README.md")
 
 # The repositories that follow a branch rather than a release: our own two,
-# and zsh-helix-mode, which has no releases to pin to.  The value is how the
-# README's table names it.  Adding one here is all it takes for the weekly
+# the two Discord Phoenix ones (nix-discord-phoenix-patched follows Discord's
+# own builds, hourly), and zsh-helix-mode, which has no releases to pin to.
+# The value is how the README's table names it.  Adding one here is all it takes for the weekly
 # update to follow it too.
 OWN_REPOS = {
     "thinkpadx280-fprintd": "fingerprint driver (mixins/fingerprint.nix)",
     "septabee-nix": "Septabee (mixins/art/default.nix)",
+    "discord-phoenix-nix": "Discord Phoenix (mixins/discord-phoenix.nix)",
+    "discord-phoenix-patcher": "DiscordPhoenixPatcher (mixins/discord-phoenix.nix)",
     "zsh-helix-mode": "zsh-helix-mode (mixins/personal.nix)",
 }
 
@@ -190,7 +193,8 @@ def main():
 
     # the repositories that follow a branch.  septabee-nix updates itself
     # every few hours (it follows upstream's Septabee builds), so following
-    # its main branch is how a new Septabee reaches a machine.
+    # its main branch is how a new Septabee reaches a machine; the same goes
+    # for nix-discord-phoenix-patched and Discord Phoenix, hourly.
     for key in OWN_REPOS:
         r = pins[key]
         rev = branch_head(r["url"], r["branch"])

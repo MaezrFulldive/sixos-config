@@ -35,6 +35,8 @@ All of them are optional except `username`, and they all go in the
 | `zsh-login-shell` | `zsh` | `true` | whether zsh is your login shell; `false` installs it without changing `/etc/passwd` |
 | `fingerprint-driver` | `fingerprint` | `"stock"` | `"stock"` or `"validity"` (see [below](#fingerprint)) |
 | `septabee-variant` | `art` | `"linux-offline"` | which of upstream's two Septabee builds: `"linux-offline"` (everything included) or `"linux"` (smaller, downloads the rest on first run) |
+| `discord-phoenix-fhs` | `discord-phoenix` | `true` | whether Discord Phoenix runs in a `buildFHSEnv` sandbox (what the official client expects); `false` builds the lighter `autoPatchelfHook` version (see [below](#discord-phoenix)) |
+| `discord-phoenix-experiments` | `discord-phoenix` | `false` | whether the patcher also turns on Phoenix's Experiments setting |
 
 The defaults of the three that several mixins share (`uid`, `packages`,
 `session-commands`) are in [`lib/make-host.nix`](../lib/make-host.nix); the
@@ -974,6 +976,70 @@ Wayland through the `NIXOS_OZONE_WL` that [`desktop`](#desktop) sets.
 On a host that also has [`desktop`](#desktop), KeePassXC is more than one of
 the programs: it is the machine's [keyring](#the-keyring). Dropping this
 mixin leaves that host with none.
+
+## `discord-phoenix`
+
+[`mixins/discord-phoenix.nix`](../mixins/discord-phoenix.nix) · needs
+`desktop`
+
+**Discord Phoenix**, Discord's rewrite of the desktop client in Rust (on
+GPUI): no Electron, no Chromium, no web app inside it. It is still a
+development build, and Discord gates it to the accounts it has let in —
+which is what the package patches out. `slave1` has it; it does not replace
+[`apps`](#apps)' Electron Discord, so both are installed and `discord` is
+still there when a Phoenix build breaks. They do break: it is an unfinished
+client that changes without notice.
+
+| setting | default | what it is |
+| --- | --- | --- |
+| `discord-phoenix-fhs` | `true` | run it inside a `buildFHSEnv` — a private namespace that looks like an ordinary Linux system, which is what the official client expects. `false` builds the lighter `autoPatchelfHook` version instead, which is patched to find its libraries in the store |
+| `discord-phoenix-experiments` | `false` | the patcher is run with `--no-experiments`, so Phoenix's *Experiments* setting stays off. `true` lets it enable that setting |
+
+**It comes from its own repository**,
+[nix-discord-phoenix-patched](https://github.com/Nishimara/nix-discord-phoenix-patched),
+pinned in [`pins.json`](../pins.json) like every other external source,
+along with
+[DiscordPhoenixPatcher](https://github.com/Vendicated/DiscordPhoenixPatcher),
+which it takes as an input of its own. The build fetches Discord's own
+Phoenix archive (`development.dl2.discordapp.net`, against the hash pinned
+upstream) and runs the patcher over it, offline, to rewrite the account gate
+out of the host binary; it then compares the result with the pristine archive
+and fails if the binary came out unchanged, so an upstream patcher that
+silently stops working cannot ship an unpatched build. The patcher is
+TypeScript run straight by `nodejs_24` — no `node_modules`, so there is
+nothing to vendor. There is nothing to put in the Nix store by hand, and
+`sixos-rebuild switch --update` moves to a newer Phoenix with the rest of the
+pins (the repository refreshes its pins hourly and only commits once every
+platform builds and verifies).
+
+Like [`art`](#art)'s Septabee it is built with *our* nixpkgs: the mixin
+calls the package directory with `desktop-pkgs`, so upstream's `flake.nix`
+— and the nixpkgs it pins — is never used. The Nix code there is MIT;
+Phoenix itself is not free software, so
+[`lib/sources.nix`](../lib/sources.nix) allows `discord-phoenix` by name,
+next to `claude-code`, `discord` and `septabee`. There is no binary cache
+for it, so each machine downloads Discord's archive (about 340 MB) and
+patches it itself.
+
+**GStreamer** is the media side of Phoenix: its host and media helpers
+`dlopen` GStreamer and find plugins through `GST_PLUGIN_SYSTEM_PATH_1_0` —
+that is what encodes and decodes video for a call, a camera or a shared
+screen. The package brings its own plugins, which inside the FHS sandbox are
+`/usr/lib/gstreamer-1.0` and come first. This mixin installs the same sets
+(base, good, bad and libav) into `sw` for the two cases that are left: the
+`discord-phoenix-fhs = false` build, which takes its plugins from the
+system, and the session's own `GST_PLUGIN_SYSTEM_PATH_1_0`
+(`/run/current-system/sw/lib/gstreamer-1.0`, set by
+[`session.nix`](../mixins/desktop/session.nix) and kept — appended — inside
+the sandbox). Until now the only mixin putting anything there was
+[`qutebrowser`](#qutebrowser), which is not something Phoenix should depend
+on; they are the same store paths, so a host with both installs them once.
+
+Phoenix keeps its token in a *secret store* — on Linux the Secret Service on
+the session bus, which here is KeePassXC ([the keyring](#the-keyring), from
+[`apps`](#apps)). It carries a file-based fallback too, so a host without a
+keyring has not been tried; if it ever asks for your login again and again,
+that is where to look first.
 
 ## `dotfiles`
 
