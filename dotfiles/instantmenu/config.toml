@@ -3,58 +3,23 @@
 # file and only asks for the shape it needs (how many lines, a prompt), so
 # changing anything here changes all of them at once.
 #
-# instantmenu reads exactly two things -- `font` and colours -- and refuses
-# to start on an unknown key or a colour it cannot parse, so `instantmenu
-# --help` is the list of everything else (geometry, themes, the modes).
+# instantmenu reads exactly three things -- `font`, `theme` and `colors` --
+# and refuses to start on an unknown key or a colour it cannot parse, so
+# `instantmenu --help` is the list of everything else (geometry, the modes).
 #
 # Iosevka is the monospace font the desktop mixin makes of everything else
-# (foot, helix); the colours are this config's mango borders and foot
-# theme, so the menu looks like a part of the same desktop.
+# (foot, helix).  `size=13` is the size it is drawn at; the menu used to look
+# soft at it, which was never the font's doing -- 5.2.4 draws in logical
+# pixels and the compositor stretched the result up to slave1's 1.75x panel.
+# patches/instantmenu/0001 fixes that at the source, so the size here can
+# stay what every other program on the machine uses.
+#
+# `theme = "gruvbox"` is instantmenu's own built-in Gruvbox Dark palette
+# (`instantmenu --help` lists the others: catppuccin, classic).  A theme is
+# applied first and a `[colors.<scheme>]` table then overrides whichever
+# pieces of it you name; none is needed, so there are none.  Note that
+# mango's borders (dotfiles/mango/config.conf) and foot's theme are still
+# Tokyo Night -- only the menu is gruvbox.
 
 font = "Iosevka:size=13"
-
-# the list, and the input field
-[colors.normal]
-foreground = "#c0caf5"
-background = "#1a1b26"
-detail = "#565f89"       # the match counter, the prompt's second half
-
-# the item under the cursor
-[colors.selected]
-foreground = "#1a1b26"
-background = "#7aa2f7"   # mango's focuscolor
-detail = "#24283b"
-
-# the item the mouse is over, before it is picked
-[colors.hover]
-foreground = "#c0caf5"
-background = "#24283b"
-detail = "#7aa2f7"
-
-# the letters of an item that matched what you typed
-[colors.highlight]
-foreground = "#7aa2f7"
-background = "#1a1b26"
-detail = "#565f89"
-
-# a heading, and anything else the menu dims
-[colors.fade]
-foreground = "#565f89"
-background = "#1a1b26"
-detail = "#414868"
-
-# `{green} ...`, `{yellow} ...`, `{red} ...` in an item
-[colors.green]
-foreground = "#9ece6a"
-background = "#1a1b26"
-detail = "#73a140"
-
-[colors.yellow]
-foreground = "#e0af68"
-background = "#1a1b26"
-detail = "#b08848"
-
-[colors.red]
-foreground = "#f7768e"
-background = "#1a1b26"
-detail = "#c45a6e"
+theme = "gruvbox"
