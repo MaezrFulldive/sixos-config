@@ -1,6 +1,7 @@
-# Logging in with a fingerprint, at ly: leave the password empty, press
-# Enter, then touch the reader (within 10 seconds).  Typing the password
-# still works as always.
+# Logging in with a fingerprint, at ly, and unlocking the screen with one,
+# at swaylock (Super+Shift+X, or when the idle timer locks it): leave the
+# password empty, press Enter, then touch the reader (within 10 seconds).
+# Typing the password still works as always.
 #
 # Enroll a finger first (as you; no doas needed):
 #
@@ -68,13 +69,14 @@ let
     });
   '';
 
-  # ly: the password first (as before); if it's empty or wrong, the
-  # fingerprint.  (Submitting an empty one needs ly's allow_empty_password,
-  # which this mixin turns back on -- see below.)
+  # ly and swaylock: the password first (as before); if it's empty or
+  # wrong, the fingerprint.  (Submitting an empty one needs ly's
+  # allow_empty_password, which this mixin turns back on -- see below;
+  # swaylock already runs with --ignore-empty-password, mixins/desktop/menu.)
   #
   # The rest of the stack is what mixins/base/pam-unix.nix writes, and the
   # two have to stay in step; read it for why pam_limits needs its `conf=`.
-  pam-ly = pkgs.writeText "pam-ly" ''
+  pam-password-then-finger = pkgs.writeText "pam-password-then-finger" ''
     auth     sufficient ${p.linux-pam}/lib/security/pam_unix.so nodelay
     auth     sufficient ${fprintd}/lib/security/pam_fprintd.so timeout=10
     auth     required   ${p.linux-pam}/lib/security/pam_deny.so
@@ -118,7 +120,14 @@ assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin ne
 }
 
 (lib.optionalAttrs (has-mixin "desktop") {
-  extra-configuration-links."etc/pam.d/ly".__assign = pam-ly;
+  extra-configuration-links."etc/pam.d/ly".__assign = pam-password-then-finger;
+
+  # The screen locker (mixins/desktop/default.nix writes a password-only
+  # one; this replaces it, same as ly above).  sixos-lock already runs
+  # swaylock with --ignore-empty-password, so pressing Enter on an empty
+  # field reaches PAM and falls through to the fingerprint exactly as it
+  # does at ly.
+  extra-configuration-links."etc/pam.d/swaylock".__assign = pam-password-then-finger;
 
   # Let ly submit an empty password, which is what reaches the fingerprint
   # at all.  ly's own default allows it, but the ly-dm service turns it off
@@ -127,10 +136,10 @@ assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin ne
   # and the reader never lights up.
   #
   # It does not weaken the password.  An empty one is still handed to
-  # pam_unix first (pam-ly above), which rejects it -- no `nullok`, and both
-  # accounts have a real hash in /etc/shadow -- and only then does
-  # pam_fprintd get its turn.  Nothing is authorised by the empty password
-  # itself; it is only how you tell ly "I'll use the reader".
+  # pam_unix first (pam-password-then-finger above), which rejects it -- no
+  # `nullok`, and both accounts have a real hash in /etc/shadow -- and only
+  # then does pam_fprintd get its turn.  Nothing is authorised by the empty
+  # password itself; it is only how you tell ly "I'll use the reader".
   #
   # `// s` so a host that sets allow_empty_password in its own ly-settings
   # still wins.
