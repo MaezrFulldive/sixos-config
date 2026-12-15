@@ -208,8 +208,8 @@ More kernel parameters go in an inline mixin:
 
 ### Boot time
 
-Two things upstream sixos does would otherwise make every boot slow, and
-this mixin overrides both (which is what
+Three things upstream sixos does would otherwise make every boot slow.  This
+mixin overrides the first two (which is what
 [`patches/sixos/0007-initrd-contents-overridable.patch`](../patches/sixos/0007-initrd-contents-overridable.patch)
 is for: upstream sets them with `__init`, which refuses to be overridden at
 all).
@@ -236,6 +236,29 @@ it. It is also *safer* than the sleep — a disk that genuinely needs longer
 than five seconds gets up to thirty, instead of having the mount fail under
 it, and then makes one last attempt whose error is left on the screen before
 the initrd drops to a shell.
+
+**Coldplug does not log, and uses kmod.** Every service waits for mdevd to
+go through the devices the kernel found, and mdevd handles them one at a
+time, so whatever it runs per device is multiplied by all of them: on slave1
+the first services only started ten seconds after mdevd did. Upstream's
+`mdev.conf` logs each event to `/run/mdevd-events.log` through a pipeline of
+about six processes, and looks modules up with busybox `modprobe`, which
+parses the whole text `modules.alias` every time (1.7 s for slave1's
+devices, against 0.24 s for kmod, which uses the indexed `modules.alias.bin`).
+[`patches/sixos/0008-mdevd-faster-coldplug.patch`](../patches/sixos/0008-mdevd-faster-coldplug.patch)
+turns the log off and gives mdevd kmod. To get the log back for debugging,
+set `event-log-file` in that patch.
+
+**The login screen doesn't wait for coldplug** (on a host with the
+[`desktop`](#desktop) mixin, which does this part). It needs a keyboard, the
+console and a writable disk, so the `login-input` target loads the keyboard
+and clock drivers first thing, `login-gpu` loads the graphics driver next to
+it, and ly waits for those. The rest — the touchpad, the seat, sound, the
+fingerprint reader — comes up behind it. `session-ready` writes
+`/run/session-ready` once it has, and `mango-session` waits for that file
+(twenty seconds at most), so logging in quickly doesn't start a session with
+half its devices. In the first moments the login screen therefore answers a
+password but not yet a finger.
 
 **GRUB's menu timeout is not set from here.** `grub.cfg` is written once by
 the installer and sixos never regenerates it (updates only replace the files

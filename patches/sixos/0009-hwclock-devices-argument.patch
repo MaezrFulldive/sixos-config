@@ -1,0 +1,30 @@
+diff --git a/by-name/hw/hwclock/service.nix b/by-name/hw/hwclock/service.nix
+--- a/by-name/hw/hwclock/service.nix
++++ b/by-name/hw/hwclock/service.nix
+@@ -2,6 +2,14 @@
+ , pkgs
+ , six
+ , targets
++
++# Targets which make /dev/rtc0 exist.  The root filesystem is remounted
++# read-write only after the clock is set, so whatever is named here holds up
++# nearly every service.  A host with a `login-input` target (ours:
++# mixins/desktop/default.nix) loads the clock's driver there, long before
++# coldplug is done.  Decided here, not by the mixin: the has-hwclock tag
++# replaces targets.hwclock after a host's mixins have been applied.
++, devices ? [ (targets.login-input or targets.global.coldplug) ]
+ }@args:
+ 
+ six.mkOneshot {
+@@ -20,10 +28,7 @@
+     ${pkgs.util-linux}/bin/hwclock --systohc --noadjfile --utc || true
+   '';
+ 
+-  passthru.after = [
+-    # we need /dev/rtc0 to exist
+-    targets.global.coldplug
+-  ];
++  passthru.after = devices;
+ 
+   passthru.before = [
+     targets.global.hwclock

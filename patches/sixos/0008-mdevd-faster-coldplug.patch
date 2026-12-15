@@ -1,0 +1,31 @@
+diff --git a/by-name/md/mdevd/conf.nix b/by-name/md/mdevd/conf.nix
+index e2da4fa..17e6734 100644
+--- a/by-name/md/mdevd/conf.nix
++++ b/by-name/md/mdevd/conf.nix
+@@ -2,14 +2,23 @@
+ , stdenv
+ , pkgs
+ , alsaSupport ? !stdenv.hostPlatform.isMips
+-, modprobe-command ? "/run/current-system/boot/modprobe-wrapped"
++# mdevd runs this once per device, and handles one event at a time, so its
++# cost is multiplied by every device in the machine while the boot waits for
++# mdevd-coldplug.  kmod looks an alias up in the indexed modules.alias.bin;
++# busybox modprobe (modprobe-wrapped) parses the 2 MB text modules.alias and
++# 1 MB modules.dep from the top every time, which is 7 times slower.  Only
++# mdevd uses kmod: modprobe-wrapped, and the kernel's own requests through
++# it, stay on busybox.
++, modprobe-command ? "${pkgs.kmod}/bin/modprobe -q -b -d /run/booted-system/kernel-modules"
+ , host
+ 
+ # This is a list of attrsets, each of which will be passed to mkMdevConfLine
+ , extraStructuredConfig
+ 
+-# mdevd events will be logged to this file; set to `null` to disable logging
+-, event-log-file ? "/run/mdevd-events.log"
++# mdevd events will be logged to this file, for debugging, e.g.
++# "/run/mdevd-events.log".  `null` (the default) disables it: the log line
++# forks about six processes for every event, some 1400 of them in a boot.
++, event-log-file ? null
+ }:
+ 
+ # To force a cold replug:

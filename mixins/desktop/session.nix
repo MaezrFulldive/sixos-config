@@ -831,6 +831,15 @@ let
         ${p.busybox}/bin/chmod u+w "$luminous_config" || true
     fi
 
+    # The login screen doesn't wait for the GPU, the seat, the sound cards or
+    # the touchpad, so wait here (targets.session-ready in ./default.nix).
+    # Normally it is long since done.  Twenty seconds at most: a session with
+    # a device missing is better than none.
+    for _ in $(${p.busybox}/bin/seq 200); do
+      [ -e /run/session-ready ] && break
+      ${p.busybox}/bin/sleep 0.1
+    done
+
     ${sixos-audio} &
     ${sixos-ssh-agent} &
     ${lib.concatMapStrings (cmd: "${sixos-await-mango} ${cmd} &\n")

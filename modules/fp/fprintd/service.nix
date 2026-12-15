@@ -37,5 +37,6 @@ six.mkFunnel {
     ${lib.optionalString debug "export G_MESSAGES_DEBUG=all LIBFPRINT_DEBUG=3"}
     exec ${package}/libexec/fprintd --no-timeout
   '';
-  passthru.after = [ targets.mounts."" ] ++ after;
+  # coldplug: fprintd looks for the reader when it starts
+  passthru.after = [ targets.mounts."" targets.global.coldplug ] ++ after;
 }
