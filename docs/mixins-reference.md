@@ -625,16 +625,29 @@ Per-window sharing works at all because mango implements
 to use it; older writeups saying wlroots can only share whole outputs are out
 of date.
 
-**The file picker is nnn.** termfilechooser runs a wrapper script with six
-arguments (multiple, directory, save, suggested path, the file to write the
-selection to, log level); `sixos-filechooser` is upstream's own `nnn-wrapper.sh`
-with the two things it cannot assume on a machine with no `/usr`: a `PATH` with
-the programs it calls on it (including a shell, for its own `sh -c`), and
-`TERMCMD` pointing at foot instead of the kitty it defaults to. nnn is started
-in its picker mode (`nnn -p FILE`), which writes what you choose to `FILE`.
-Saving works the other way about: the dialog hands nnn a destination file —
-populated with instructions, `create_help_file` — for you to navigate to and
-pick.
+A browser (and Discord, and everything else on Chromium) opens what you picked
+**twice**: once for the preview in its own dialog, then again, with a "restore
+token", when you press *Share*. xdpw 0.9 can only restore a screen, and only
+when `XDPW_PERSIST_MODE` is set, so a shared window used to end in a second
+picker and no picture.
+[`patches/xdg-desktop-portal-wlr/0001`](../patches/xdg-desktop-portal-wlr/0001-restore-a-shared-window.patch)
+makes it restore windows too, and our service file sets the variable to
+`transient`: a program may reopen what you shared with it until it exits.
+
+**The file picker is nnn**, in a foot window, run by `sixos-filechooser`:
+
+- **opening**: `Enter` takes a file; `Space` marks several and `q` takes them.
+  For a folder, go into it and press `q`.
+- **saving**: a line to edit, already holding the suggested path. `Enter` saves,
+  `Tab` completes, `Ctrl+O` browses with nnn (pick a file to replace it, or
+  `Ctrl+G` to take the folder you are in), `Ctrl+C` cancels. It asks before
+  replacing a file or making a folder.
+
+It replaces the package's own `nnn-wrapper.sh`, whose way of saving is to have
+you pick a placeholder file; the comment on `sixos-filechooser` in
+[`session.nix`](../mixins/desktop/session.nix) lists what else goes wrong with
+it. GTK, Qt and Chromium programs all come here when they ask the portal; one
+that draws its own file dialog (GIMP, Krita) keeps it.
 
 **Each backend is told its config file on the command line**, in our own copy
 of its D-Bus service file (`--config=...`). This is not a detail to skip: both
@@ -779,11 +792,11 @@ are the rest of it.
 | KeePassXC's window | `Super+Shift+K` | raises the KeePassXC that is already running as [the keyring](#the-keyring) (a second `keepassxc` raises the first rather than starting another). Also only with the [`apps`](#apps) mixin |
 | `sixos-windows` | `Super+W` | jump to a window, the ones hidden in the scratchpad included; hide the focused one, or toggle the scratchpad |
 | `sixos-layout` | `Super+S` | save which workspace every window is on under a name, and put it back later. `Alt+D` in the menu deletes one |
-| `sixos-brightness` | `Super+F2` | the backlight, as a bar you drag (`instantmenu slide`); it follows the bar live, and opens on the current value |
+| `sixos-brightness` | `Super+F2` | the backlight, as a bar you drag (`instantmenu slide`); it follows the bar live, and opens on the current value. In every slider the arrow keys move it, and `Shift` with them moves it faster |
 | `sixos-volume` | `Super+F3` | the default sink's volume the same way, up to the same 150% the `XF86` keys allow |
 | `sixos-tint` | `Super+F4` | how red the screen is, in kelvin — 6500 is neutral, lower is warmer. Held by a `wl-gammarelay-rs` this starts on demand and leaves running, because wlroots puts the original gamma back the moment the program that set it exits |
 | `sixos-session` | `Super+X` | lock, log out, suspend, reboot, power off — the last three ask again first |
-| `sixos-lock` | `Super+Shift+X` | the screen locker (swaylock), in dotfiles/mango's colours |
+| `sixos-lock` | `Super+Shift+X` | the screen locker (swaylock), in dotfiles/mango's colours. With the [`fingerprint`](#fingerprint) mixin, `Enter` on an empty field asks for your finger |
 | `sixos-power-profile` | `Super+B` | performance / balanced / power saver, with the battery in the heading. Only with `menu-laptop` |
 | `sixos-idle` | | started by mango: locks the screen and turns the screens off after `menu-idle` minutes |
 | `sixos-desktop` | | not a menu: it reads the `.desktop` files for the three utilities that need them |

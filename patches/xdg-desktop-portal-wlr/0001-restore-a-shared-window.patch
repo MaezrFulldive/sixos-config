@@ -1,0 +1,78 @@
+From: sixos-config <mixins/desktop/session.nix>
+Subject: [PATCH] screencast: let a shared window be restored, like a screen
+
+Chromium (so Helium, Discord and everything on Electron) opens a share
+twice: once for the preview in its own dialog, then, when you press Share,
+it closes that session and opens another with the first one's restore token.
+xdpw 0.9.0 only hands out restore data for a screen, so for a window the
+second session asks you to pick all over again, with the share already
+announced as running -- and it ends without having shown a frame.
+
+This stores the window's ext-foreign-toplevel identifier and looks it up
+again.  The identifier is unique to one window in one run of the compositor:
+once the window is gone it matches nothing, and the picker is shown.
+
+--- a/include/screencast_common.h
++++ b/include/screencast_common.h
+@@ -153,6 +153,7 @@
+ struct xdpw_screencast_restore_data {
+ 	uint32_t version;
+ 	const char *output_name;
++	const char *toplevel_identifier;
+ };
+ 
+ struct xdpw_format_modifier_pair {
+--- a/src/screencast/screencast.c
++++ b/src/screencast/screencast.c
+@@ -439,6 +439,9 @@
+ 					if (strcmp(rdKey, "output_name") == 0) {
+ 						sd_bus_message_read(msg, "v", "s", &restore_data.output_name);
+ 						logprint(INFO, "dbus: option restore_data.output_name: %s", restore_data.output_name);
++					} else if (strcmp(rdKey, "toplevel_identifier") == 0) {
++						sd_bus_message_read(msg, "v", "s", &restore_data.toplevel_identifier);
++						logprint(INFO, "dbus: option restore_data.toplevel_identifier: %s", restore_data.toplevel_identifier);
+ 					} else {
+ 						logprint(WARN, "dbus: unknown option %s", rdKey);
+ 						sd_bus_message_skip(msg, "v");
+@@ -712,6 +715,15 @@
+ 			"restore_data", "(suv)",
+ 			"wlroots", XDP_CAST_DATA_VER,
+ 			"a{sv}", 1, "output_name", "s", restore_data.output_name);
++		if (ret < 0) {
++			return ret;
++		}
++	} else if (sess->screencast_data.persist_mode != PERSIST_NONE && cast->target->toplevel
++			&& cast->target->toplevel->identifier) {
++		ret = sd_bus_message_append(reply, "{sv}",
++			"restore_data", "(suv)",
++			"wlroots", XDP_CAST_DATA_VER,
++			"a{sv}", 1, "toplevel_identifier", "s", cast->target->toplevel->identifier);
+ 		if (ret < 0) {
+ 			return ret;
+ 		}
+--- a/src/screencast/wlr_screencast.c
++++ b/src/screencast/wlr_screencast.c
+@@ -183,6 +183,23 @@
+ 
+ bool xdpw_wlr_target_from_data(struct xdpw_screencast_context *ctx, struct xdpw_screencast_target *target,
+ 		struct xdpw_screencast_restore_data *data) {
++	if (data->toplevel_identifier) {
++		struct xdpw_toplevel *toplevel;
++		wl_list_for_each(toplevel, &ctx->toplevels, link) {
++			if (toplevel->identifier
++					&& strcmp(toplevel->identifier, data->toplevel_identifier) == 0) {
++				target->type = WINDOW;
++				target->toplevel = toplevel;
++				return true;
++			}
++		}
++		return false;
++	}
++
++	if (!data->output_name) {
++		return false;
++	}
++
+ 	struct xdpw_wlr_output *out = NULL;
+ 	out = xdpw_wlr_output_find_by_name(&ctx->output_list, data->output_name);
+ 

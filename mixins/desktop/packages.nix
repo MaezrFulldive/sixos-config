@@ -99,7 +99,12 @@ let
     # why that rather than wl_surface.set_buffer_scale.  Drop it when
     # upstream grows HiDPI support of its own -- it has none as of 5.2.4,
     # the only "hidpi" commits in the repo predate the Rust rewrite.
-    patches = [ ../../patches/instantmenu/0001-draw-the-menu-at-the-output-scale.patch ];
+    #
+    # The second one makes Shift+Left/Right move a slider by its big step.
+    patches = [
+      ../../patches/instantmenu/0001-draw-the-menu-at-the-output-scale.patch
+      ../../patches/instantmenu/0002-slide-shift-takes-the-big-step.patch
+    ];
 
     nativeBuildInputs = [ p.pkg-config ];
     buildInputs = with p; [ libxkbcommon libxcb fontconfig ];

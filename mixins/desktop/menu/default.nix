@@ -71,6 +71,7 @@
 , idle                  # { lock, screen-off } in minutes, 0 = off
 , keepassxc             # the host has KeePassXC (the `apps` mixin)
 , keepassxc-database    # a .kdbx path, or null: look for one under $HOME
+, fingerprint           # the host has a fingerprint reader (the `fingerprint` mixin)
 }:
 
 let
@@ -738,8 +739,9 @@ let
   ##########################################################################
 
   # `instantmenu slide` draws a bar instead of a list: drag it, or use the
-  # arrow keys, and --command runs on every change so the screen or the
-  # speakers follow the bar live.  There is nothing to confirm -- Return and
+  # arrow keys (with Shift for bigger steps -- patches/instantmenu/0002), and
+  # --command runs on every change so the screen or the speakers follow the
+  # bar live.  There is nothing to confirm -- Return and
   # Escape both just close it -- and each one opens on the value that is
   # already set, so opening a slider never changes anything by itself.
   #
@@ -789,7 +791,9 @@ let
   # machine whose tint is never touched never runs it; once started it stays,
   # which is the point -- the colour has to outlive the slider.
   #
-  # dbus-send rather than busctl: there is no systemd on this host.
+  # dbus-send rather than busctl: there is no systemd on this host.  Without
+  # --print-reply it sends a *signal* unless told otherwise, which the daemon
+  # ignores and nothing reports; hence the --type below.
   sixos-tint = p.writeShellApplication {
     name = "sixos-tint";
     runtimeInputs = with p; [ wl-gammarelay-rs dbus gawk coreutils ] ++ [ instantmenu ];
@@ -811,7 +815,8 @@ let
         | awk '{ print $NF }')
 
       instantmenu slide -p tint --min 1000 --max 6500 --value "''${current:-6500}" \
-        --command 'dbus-send --session --dest=rs.wl-gammarelay / org.freedesktop.DBus.Properties.Set string:rs.wl.gammarelay string:Temperature variant:uint16:{}' \
+        --step 100 --big-step 500 \
+        --command 'dbus-send --session --type=method_call --dest=rs.wl-gammarelay / org.freedesktop.DBus.Properties.Set string:rs.wl.gammarelay string:Temperature variant:uint16:{}' \
         >/dev/null || true
     '';
   };
@@ -823,6 +828,11 @@ let
   # The screen locker.  It needs /etc/pam.d/swaylock (../default.nix writes
   # it) and the pam-helpers target's unix_chkpwd, like everything else here
   # that checks your password.  The colours are dotfiles/mango's.
+  #
+  # --ignore-empty-password makes Enter on an empty field do nothing at all:
+  # swaylock never calls PAM.  That is what you want when there is only a
+  # password to check, and exactly what you don't with a fingerprint reader,
+  # where the empty password is how you ask for it (../../fingerprint.nix).
   sixos-lock = p.writeShellApplication {
     name = "sixos-lock";
     runtimeInputs = (with p; [ swaylock procps ]) ++ lib.optional keepassxc p.keepassxc;
@@ -840,7 +850,7 @@ let
       ''}
       # one locker is enough, however often the key is pressed
       pgrep -x swaylock >/dev/null && exit 0
-      exec swaylock --daemonize --ignore-empty-password \
+      exec swaylock --daemonize ${lib.optionalString (!fingerprint) "--ignore-empty-password "}\
         --color 1a1b26 --inside-color 24283b --inside-ver-color 24283b \
         --ring-color 7aa2f7 --ring-ver-color 7aa2f7 --key-hl-color 9ece6a \
         --inside-wrong-color 1a1b26 --ring-wrong-color f7768e \
