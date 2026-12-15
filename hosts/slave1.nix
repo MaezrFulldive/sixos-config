@@ -6,6 +6,7 @@
 {
   settings = {
     username = "maezr";
+    timezone = "America/Phoenix";
 
     # kernel modules the initrd needs to find the root disk
     root-disk-modules = [ "nvme" ];
@@ -86,7 +87,8 @@
     zsh            # zsh as the login shell (its prompt and keys: profiles.personal)
     art            # Krita, GIMP, Blender, Septabee
     helium         # Chromium fork, with Widevine for DRM streams; opens links
-    discord-phoenix # Discord's native client (patched), next to apps' Discord
+    discord
+    discord-phoenix # Discord's native client (patched), next to that one
 
     # Anything else, as an inline mixin, e.g. a service:
     # ({ host, ... }: {

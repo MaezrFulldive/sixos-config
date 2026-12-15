@@ -19,11 +19,6 @@ rebuild it on another machine.
 - **UEFI, x86-64, Secure Boot off.** It is made for two ThinkPads (X280 and
   Yoga 260). Other laptops may need work.
 - **No Bluetooth** is set up.
-- **The clock shows Arizona time (UTC-7).** sixos has that built in, and
-  there is no setting for it yet. The clock itself is right; only the
-  displayed time is off.
-- **The keyboard is US** at the login screen and the console. On the desktop
-  you can change it ([below](#make-it-yours)).
 - **It is one person's configuration, shared.** There is no support team and
   no promise of stability.
 
@@ -43,6 +38,8 @@ save changes to it, so work in a fork.
 {
   settings = {
     username = "me";
+    timezone = "Europe/Berlin";       # without this, the clock is in UTC
+    keyboard-layout = "de";           # without this, a US keyboard
     root-disk-modules = [ "nvme" ];   # a SATA disk: [ "ahci" "sd_mod" ]
     packages = pkgs: with pkgs; [ thunderbird ];   # any programs you want
   };
@@ -54,8 +51,8 @@ save changes to it, so work in a fork.
 ```
 
 `profiles.laptop` is the desktop, sound, the on-screen keyboard, fingerprint
-login, qutebrowser, KeePassXC, Discord and Syncthing. Add names from
-[the list of mixins](mixins.md#the-mixins) for more, such as `dev` or `art`.
+login, qutebrowser, KeePassXC and Syncthing. Add names from
+[the list of mixins](mixins.md#the-mixins) for more, such as `dev`, `art` or `discord`.
 The hosts already in the repository are the author's; end the list with
 `++ profiles.personal` only if you want the author's keys and colours too.
 
@@ -231,14 +228,14 @@ chmod u+w ~/.config/mango/config.conf
 
 Keep its last line, `source=/etc/mango/sixos.conf`: the menu, the clipboard
 history and the screenshot and volume keys come from there. `Super+R` reloads
-the file. Two common changes:
+the file. For example, to change the size of everything on a laptop's screen:
 
 ```
-xkb_rules_layout=de
 monitorrule=name:^eDP-,scale:1.5
 ```
 
-Other settings, such as when the screen locks, are in the host file
+Other settings, such as the keyboard, the timezone and when the screen
+locks, are in the host file
 ([every setting](mixins-reference.md#every-setting)).
 
 ## When something is wrong

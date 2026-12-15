@@ -14,7 +14,7 @@
 # Phoenix with the rest of the pins.  The Nix code is MIT; Phoenix itself is
 # not free software, so ../lib/sources.nix allows `discord-phoenix` by name.
 #
-# This is a second program, not a replacement: the `apps` mixin's Electron
+# This is a second program, not a replacement: the `discord` mixin's Electron
 # Discord is `discord` and stays where it is, so a host can have both and
 # fall back when a Phoenix build breaks (and they do break -- it is an
 # unfinished client that changes without notice).

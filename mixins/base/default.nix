@@ -7,6 +7,12 @@
 #   uid           your user id (default 1000)
 #   packages      more programs, from desktop-pkgs: `pkgs: with pkgs; [ thunderbird ]`
 #   locale        LANG, "en_US.UTF-8" by default (./locale.nix)
+#   timezone      "Europe/Berlin"; "UTC" by default (./timezone.nix)
+#   keyboard-layout, keyboard-variant
+#                 the desktop's keyboard, in xkb's names: "de", "nodeadkeys"
+#                 ("us" by default)
+#   console-keymap  the login screen's and the console's, in kbd's names:
+#                 "de-latin1" (by default keyboard-layout's; ./keyboard.nix)
 #
 # Other mixins add their programs with
 #   sw.__input.paths.__append = [ ... ];
@@ -58,6 +64,8 @@ let
   nix-package = desktop-pkgs.nix;
 
   locale-env = import ./locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8");
+  timezone = import ./timezone.nix desktop-pkgs (settings.timezone or "UTC");
+  keyboard = import ./keyboard.nix { inherit settings desktop-pkgs; };
 in
 [{
 
@@ -124,6 +132,8 @@ in
       password required ${pkgs.linux-pam}/lib/security/pam_deny.so
       session  required ${pkgs.linux-pam}/lib/security/pam_deny.so
     '';
+    "etc/zoneinfo" = timezone.zoneinfo;
+    "etc/localtime" = timezone.localtime;
     "etc/profile" = pkgs.writeText "profile" ''
       # /run/six/bin first: that's where the setuid-root doas lives
       export PATH=/run/six/bin:/run/current-system/sw/bin
@@ -141,6 +151,7 @@ in
       # system already has instead of downloading another tree.
       export NIX_PATH=nixpkgs=/run/current-system/etc/nixpkgs
       export EDITOR=vim PAGER=less
+      export TZ=${timezone.env.TZ} TZDIR=${timezone.env.TZDIR}
       export LANG=${locale-env.LANG} LOCALE_ARCHIVE_2_27=${locale-env.LOCALE_ARCHIVE_2_27}
     '';
     # for Nix run as root (deploy, nextboot): sixos's build group is
@@ -239,6 +250,9 @@ in
     '';
   };
 
+  # what PID 1 gives every service (patches/sixos/0010; upstream: Arizona)
+  boot.timezone.__assign = timezone.env;
+
   # compressed swap in RAM
   targets.zram.__assign = host.services.zram { size-percent = 50; };
 
@@ -290,7 +304,7 @@ in
   # /etc/ssl -> /run/current-system/etc/ssl, for programs that look for
   # certificates there rather than in $SSL_CERT_FILE (e.g. anything run with
   # doas, which clears the environment), /etc/nix (nix.conf),
-  # /etc/gitconfig and /etc/nsswitch.conf (above).
+  # /etc/gitconfig, /etc/nsswitch.conf (above), and the timezone.
   # Systems installed before these existed get the links when this starts.
   # s6-rc never re-runs a oneshot that is already up, not even one whose
   # script changed, so this used to run at boot only -- /etc/nix survived two
@@ -305,7 +319,7 @@ in
   targets.etc-ssl.__assign = host.six.mkOneshot {
     up = pkgs.writeScript "etc-ssl-up" ''
       #!${pkgs.runtimeShell}
-      for d in ssl nix gitconfig nsswitch.conf; do
+      for d in ssl nix gitconfig nsswitch.conf zoneinfo localtime; do
         want=/run/current-system/etc/$d
         if [ -L /etc/$d ]; then
           # A link already: replace it only if it points somewhere else.
@@ -333,6 +347,18 @@ in
   };
 
 }
+
+# The console's keymap, which is also the login screen's (the kernel's own is
+# us, so that one needs no target)
+(lib.optionalAttrs (!keyboard.is-default) {
+  targets.console-keymap.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "console-keymap-up" ''
+      #!${pkgs.runtimeShell}
+      ${desktop-pkgs.busybox}/bin/loadkmap < ${keyboard.keymap}
+      true
+    '';
+  };
+})
 
 # sixos runs sshd by default; here only the sshd mixin does
 { targets = t: builtins.removeAttrs t [ "sshd" ]; }

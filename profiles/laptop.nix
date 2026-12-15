@@ -16,7 +16,7 @@ profiles.common ++ (with mixins; [
   touchscreen    # on-screen keyboard, edge swipes, the corner key, Hexecute
   # firefox        # with DRM for streaming (slave1 uses the helium mixin for that)
   qutebrowser    # with mpv + yt-dlp, GStreamer, spell checking and pdf.js
-  apps           # KeePassXC, Discord
+  apps           # KeePassXC
   syncthing      # file sync, as you; http://127.0.0.1:8384
   fingerprint    # log in at ly with a finger (fprintd-enroll first)
 ])

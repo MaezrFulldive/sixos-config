@@ -19,6 +19,9 @@ All of them are optional except `username`, and they all go in the
 | `uid` | `base`, `desktop` | `1000` | your user id (and `/run/user/<uid>`) |
 | `packages` | `base` | `pkgs: [ ]` | more programs: `pkgs: with pkgs; [ bat yazi ]` |
 | `locale` | `base`, `desktop` | `"en_US.UTF-8"` | `LANG`; the only locale built into the system |
+| `timezone` | `base`, `desktop` | `"UTC"` | a name from the tz database, `"Europe/Berlin"`; a misspelled one fails the build |
+| `keyboard-layout`, `keyboard-variant` | `base`, `desktop` | `"us"`, none | the desktop's keyboard, in xkb's names: `"de"`, `"nodeadkeys"`. A `~/.config/mango/config.conf` that sets `xkb_rules_layout` after its `source=` line wins |
+| `console-keymap` | `base`, `desktop` | the one like `keyboard-layout` | the login screen's and the console's keyboard, in kbd's names: `"de-latin1-nodeadkeys"` |
 | `root-disk-modules` | `boot-uefi` | `[ "nvme" ]` | kernel modules the initrd loads to find the root disk; SATA: `[ "ahci" "sd_mod" ]` |
 | `console` | `boot-uefi` | `tty2` with `desktop`, else `tty1` | where kernel messages and the rescue `login:` go: `{ device = "tty2"; }` |
 | `networkmanager-settings` | `network` | `{ }` | extra `NetworkManager.conf`, e.g. `{ main.dns = "none"; }` |
@@ -75,7 +78,7 @@ but only if it is safe to repeat and nothing depends on it
 | `fingerprint` | `polkit` `fprintd` (and it adds to `dbus`) |
 | `syncthing` | `syncthing` |
 | `sshd` | `sshd` |
-| `rescue-tools`, `helium`, `firefox`, `qutebrowser`, `apps`, `dev`, `art` | none: programs only |
+| `rescue-tools`, `helium`, `firefox`, `qutebrowser`, `apps`, `discord`, `dev`, `art` | none: programs only |
 
 ## Order
 
@@ -1138,13 +1141,18 @@ blocker are already part of nixpkgs' qutebrowser.
 
 [`mixins/apps.nix`](../mixins/apps.nix)
 
-KeePassXC (passwords) and Discord. Discord isn't free software, so it is
-listed as allowed in [`lib/sources.nix`](../lib/sources.nix); it runs on
-Wayland through the `NIXOS_OZONE_WL` that [`desktop`](#desktop) sets.
+KeePassXC (passwords). On a host that also has [`desktop`](#desktop) it is
+more than one of the programs: it is the machine's
+[keyring](#the-keyring). Dropping this mixin leaves that host with none.
 
-On a host that also has [`desktop`](#desktop), KeePassXC is more than one of
-the programs: it is the machine's [keyring](#the-keyring). Dropping this
-mixin leaves that host with none.
+## `discord`
+
+[`mixins/discord.nix`](../mixins/discord.nix)
+
+Discord, the ordinary Electron client. No profile lists it, because it
+isn't free software: a host asks for it by name, and
+[`lib/sources.nix`](../lib/sources.nix) allows it. It runs on Wayland
+through the `NIXOS_OZONE_WL` that [`desktop`](#desktop) sets.
 
 ## `discord-phoenix`
 
@@ -1155,7 +1163,7 @@ mixin leaves that host with none.
 GPUI): no Electron, no Chromium, no web app inside it. It is still a
 development build, and Discord gates it to the accounts it has let in —
 which is what the package patches out. `slave1` has it; it does not replace
-[`apps`](#apps)' Electron Discord, so both are installed and `discord` is
+[`discord`](#discord)'s Electron one, so both are installed and `discord` is
 still there when a Phoenix build breaks. They do break: it is an unfinished
 client that changes without notice.
 

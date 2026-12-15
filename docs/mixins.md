@@ -38,7 +38,7 @@ starts, and what it needs from the others.
 
 | mixin | what it is | settings it reads |
 | --- | --- | --- |
-| [`base`](../mixins/base/default.nix) | the package sets, `sw` (the system's programs), `/etc`, your user and root, doas, the clock (chrony), zram swap, the nix-daemon, `sixos-rebuild`. **First in every list.** | `username`, `uid`, `packages`, `locale` |
+| [`base`](../mixins/base/default.nix) | the package sets, `sw` (the system's programs), `/etc`, your user and root, doas, the clock (chrony), zram swap, the nix-daemon, `sixos-rebuild`. **First in every list.** | `username`, `uid`, `packages`, `locale`, `timezone`, `keyboard-layout`, `keyboard-variant`, `console-keymap` |
 | [`boot-uefi`](../mixins/boot-uefi.nix) | GRUB (UEFI) on the `ESP` partition, the root on the `sixos` partition, the kernel and firmware: the disk layout the installer makes | `root-disk-modules`, `console` |
 | [`network`](../mixins/network.nix) | NetworkManager (`nmtui`), wpa_supplicant, the D-Bus system bus | `networkmanager-settings` |
 | [`rescue-tools`](../mixins/rescue-tools.nix) | git, curl, ssh, rsync, w3m, tmux, disk tools ... enough to repair the machine from its own console | |
@@ -48,8 +48,9 @@ starts, and what it needs from the others.
 | [`helium`](../mixins/helium/default.nix) | Helium, the default browser when it's there: a Chromium fork that plays DRM-protected streams (it fetches Widevine itself, after asking) | |
 | [`firefox`](../mixins/firefox.nix) | Firefox, the default browser if there is no Helium (plays DRM-protected streams) | |
 | [`qutebrowser`](../mixins/qutebrowser.nix) | qutebrowser with mpv, yt-dlp, GStreamer, spell checking | |
-| [`apps`](../mixins/apps.nix) | KeePassXC, Discord | |
-| [`discord-phoenix`](../mixins/discord-phoenix.nix) | Discord Phoenix, Discord's native (Rust) client, patched past its account gate, with the GStreamer plugins its video needs -- a second program next to `apps`' Electron Discord ([nix-discord-phoenix-patched](https://github.com/Nishimara/nix-discord-phoenix-patched) + [DiscordPhoenixPatcher](https://github.com/Vendicated/DiscordPhoenixPatcher), pinned in [`pins.json`](../pins.json)) | `discord-phoenix-fhs`, `discord-phoenix-experiments` |
+| [`apps`](../mixins/apps.nix) | KeePassXC | |
+| [`discord`](../mixins/discord.nix) | Discord; in no profile, because it isn't free software | |
+| [`discord-phoenix`](../mixins/discord-phoenix.nix) | Discord Phoenix, Discord's native (Rust) client, patched past its account gate, with the GStreamer plugins its video needs -- a second program next to `discord`'s Electron one ([nix-discord-phoenix-patched](https://github.com/Nishimara/nix-discord-phoenix-patched) + [DiscordPhoenixPatcher](https://github.com/Vendicated/DiscordPhoenixPatcher), pinned in [`pins.json`](../pins.json)) | `discord-phoenix-fhs`, `discord-phoenix-experiments` |
 | [`dotfiles`](../mixins/dotfiles.nix) | the mechanism: each [`dotfiles/<program>`](../dotfiles) (helix, foot, mango, mako, instantmenu, zsh) linked into `~/.config` for you and (helix) root — from the generation, or from the clone itself for the ones in `dotfiles-live` (edit, no rebuild). The files in there are mine, so [`profiles.personal`](#function-and-taste) is what lists it | `dotfiles`, `dotfiles-live` |
 | [`personal`](../mixins/personal.nix) | my defaults that aren't files: the zsh plugins — Helix's keys ([zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode)), the greyed-out suggestion from history, the command that is red until it exists — and the ly login screen's look. **Taste, not function** — [below](#function-and-taste) | `ly-settings` |
 | [`syncthing`](../mixins/syncthing.nix) | Syncthing, running as you from boot; set it up at <http://127.0.0.1:8384> | `username` |

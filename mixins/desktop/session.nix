@@ -21,7 +21,8 @@
 { lib
 , desktop-pkgs
 , ca-file            # the https certificates
-, locale-env         # LANG and the locale data (../base/locale.nix)
+, locale-env         # LANG and the locale data, TZ (../base/locale.nix, timezone.nix)
+, keyboard           # { layout, variant } (../base/keyboard.nix)
 , uid                # your user id, for the ssh-agent's socket in /run/user
 , session-commands   # the host's extra session programs
 , helium             # the host uses the helium mixin (the default browser then)
@@ -747,6 +748,10 @@ let
     # own ~/.config/mango/config.conf reaches it too, since that `source=`s
     # this file (and a bind of yours after that line still wins).
     source=/etc/mango/menu.conf
+
+    # the keyboard (settings.keyboard-layout, keyboard-variant)
+    xkb_rules_layout=${keyboard.layout}
+    xkb_rules_variant=${keyboard.variant}
 
     # Print: select an area and annotate it; Shift+Print: the whole screen,
     # to the clipboard

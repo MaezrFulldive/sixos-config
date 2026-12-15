@@ -5,6 +5,7 @@
 {
   settings = {
     username = "maezr";
+    timezone = "America/Phoenix";
 
     # kernel modules the initrd needs to find the root disk; the installer
     # detects them, change this if it says otherwise (SATA: [ "ahci" "sd_mod" ])
@@ -30,5 +31,6 @@
   # profiles.laptop (docs/mixins.md).
   mixins = profiles.laptop ++ (with mixins; [
     art            # Krita, GIMP, Blender, Septabee
+    discord
   ]) ++ profiles.personal;   # my files and my defaults, last: taste, not function
 }

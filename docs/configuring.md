@@ -9,7 +9,7 @@ the same on every machine:
 | | what's in it |
 | --- | --- |
 | `hosts/slave1.nix` (say) | **this machine**: its settings (user name, disk driver, extra programs, session programs) and the mixins it is made of. The file name is the host name. |
-| `mixins/` | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `syncthing`, `dev`, `art`, `fingerprint`, `sshd` ([mixins.md](mixins.md)) |
+| `mixins/` | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `discord`, `syncthing`, `dev`, `art`, `fingerprint`, `sshd` ([mixins.md](mixins.md)) |
 | `profiles/` | lists of mixins machines share: `common`, `server`, `laptop` ([mixins.md](mixins.md#profiles)) |
 | `modules/` | services of our own: NetworkManager, the D-Bus system bus, earlyoom ... ([services.md](services.md)) |
 | `site/` | what sixos reads besides the hosts; `site/overlay.nix` changes every machine at once ([multiple-machines.md](multiple-machines.md)) |

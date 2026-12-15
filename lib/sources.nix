@@ -67,7 +67,7 @@ let
     # Programs that aren't free software are refused unless listed here.
     config.allowUnfreePredicate = p: builtins.elem (p.pname or (builtins.parseDrvName p.name).name) [
       "claude-code"   # mixins/dev.nix
-      # mixins/apps.nix.  Two names, not one: nixpkgs wraps Discord, and on
+      # mixins/discord.nix.  Two names, not one: nixpkgs wraps Discord, and on
       # nixos-unstable the predicate is asked about the unwrapped derivation
       # by its own pname as well.
       "discord"

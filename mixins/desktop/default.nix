@@ -67,11 +67,15 @@ let
     keepassxc-database = settings.menu-keepassxc-database or null;
   };
 
+  keyboard = import ../base/keyboard.nix { inherit settings desktop-pkgs; };
+
   session = import ./session.nix {
     inherit lib desktop-pkgs uid;
     inherit (settings) session-commands;
     ca-file = "/run/current-system/etc/ssl/certs/ca-certificates.crt";
-    locale-env = import ../base/locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8");
+    locale-env = import ../base/locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8")
+      // (import ../base/timezone.nix desktop-pkgs (settings.timezone or "UTC")).env;
+    inherit keyboard;
     helium = has-mixin "helium";
     firefox = has-mixin "firefox";
     qutebrowser = has-mixin "qutebrowser";
@@ -229,5 +233,11 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
     '';
     passthru.after = [ host.targets.global.coldplug ];
   };
+})
+
+# The login screen asks for a password, so it waits for the right keyboard
+# (mixins/base/keyboard.nix)
+(lib.optionalAttrs (!keyboard.is-default) {
+  targets.ly.__input.after = after: after ++ [ host.targets.console-keymap ];
 })
 ]

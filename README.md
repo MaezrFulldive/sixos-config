@@ -28,7 +28,7 @@ programs, each with its own defaults instead of mine
 | | |
 | --- | --- |
 | [`hosts/`](hosts) | one file per machine, named after it: its settings and its list of mixins. `slave1` (ThinkPad X280, programming and art), `falcon` (ThinkPad Yoga 260, art) |
-| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `discord-phoenix`, `syncthing`, `dev`, `zsh`, `art`, `fingerprint`, `sshd`, and `personal` (my defaults) ([docs/mixins.md](docs/mixins.md)) |
+| [`mixins/`](mixins) | the pieces machines are made of: `base`, `boot-uefi`, `network`, `rescue-tools`, `desktop`, `touchscreen`, `helium`, `firefox`, `qutebrowser`, `apps`, `discord`, `discord-phoenix`, `syncthing`, `dev`, `zsh`, `art`, `fingerprint`, `sshd`, and `personal` (my defaults) ([docs/mixins.md](docs/mixins.md)) |
 | [`dotfiles/`](dotfiles) | my helix, foot, mango, mako and zsh configs, linked into `~/.config` by the `dotfiles` mixin (taste: `profiles.personal`) |
 | [`profiles/`](profiles) | lists of mixins that machines share: `common` (every machine), `server`, `laptop` (the desktop, the touchscreen and the fingerprint reader), `personal` (my files and my defaults -- the one to leave out) |
 | [`modules/`](modules) | services of our own, next to sixos's: NetworkManager, wpa_supplicant, the D-Bus system bus, polkit, fprintd, Syncthing, earlyoom ([docs/services.md](docs/services.md)) |
@@ -140,6 +140,10 @@ pinned:
    only runs `s6-rc-update`, which converts the live database -- restarting
    what changed and stopping what is gone -- but never starts a new service,
    so adding one to a machine did nothing until its next boot.
+7. `0007`: the initrd's contents can be overridden, so a machine carries
+   only the modules it needs and doesn't sleep five seconds at every boot.
+8. `0010`: a `boot.timezone` option. Upstream runs every service on Arizona
+   time.
 
 ## License
 
