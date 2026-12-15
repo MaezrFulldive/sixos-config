@@ -34,18 +34,6 @@
     "rev": "4598ad0e908f199dd90b80d0078f252d92e43bfa",
     "sha256": "0lqqrvb8d0xn33qci7v69wx8xx8b817060dkc736qvr4nbh6cg7q"
   },
-  "discord-phoenix-nix": {
-    "url": "https://github.com/Nishimara/nix-discord-phoenix-patched",
-    "branch": "main",
-    "rev": "26f466bed5184ef92f1da44a45e8a962cdf0011e",
-    "sha256": "00xrrgpg6dfz8frk56a9lfna75lf71q8vbx4adspxbb8d780bk0j"
-  },
-  "discord-phoenix-patcher": {
-    "url": "https://github.com/Vendicated/DiscordPhoenixPatcher",
-    "branch": "main",
-    "rev": "7c23b6f9089541c945c53e6f17e3625af518eba9",
-    "sha256": "1l0f365s71j51khkvgss1zviprj35hszydi7xhpzl68izvz4wp12"
-  },
   "zsh-helix-mode": {
     "url": "https://github.com/Multirious/zsh-helix-mode",
     "branch": "main",
