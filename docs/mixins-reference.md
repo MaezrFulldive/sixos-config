@@ -53,12 +53,12 @@ typo is silent — unlike a misspelled *attribute* of a host file (only
 Each one is started at boot, and is what `s6-svstat`, `s6-rc` and
 `/var/log/<name>/` call it ([configuring.md](configuring.md#services)).
 
-Three of them are also re-run by every `sixos-rebuild switch` — `dotfiles`,
-`etc-ssl` and `zsh-etc`, the ones whose work is outside the store. They say
-so themselves, with an `etc/redo-on-switch/<name>` file in the generation
-that [`sixos-rebuild`](../mixins/base/sixos-rebuild.nix) looks for; mark a
-oneshot of your own the same way if it makes a link somewhere, but only if
-it is safe to repeat and nothing depends on it
+Four of them are also re-run by every `sixos-rebuild switch` — `dotfiles`,
+`etc-ssl`, `xdg-etc` and `zsh-etc`, the ones whose work is outside the store.
+They say so themselves, with an `etc/redo-on-switch/<name>` file in the
+generation that [`sixos-rebuild`](../mixins/base/sixos-rebuild.nix) looks
+for; mark a oneshot of your own the same way if it makes a link somewhere,
+but only if it is safe to repeat and nothing depends on it
 ([configuring.md](configuring.md#services)).
 
 | mixin | targets |
@@ -67,7 +67,7 @@ it is safe to repeat and nothing depends on it
 | `boot-uefi` | `esp-modules` |
 | `network` | `dbus` `wpa-supplicant` `networkmanager` (and it **removes** sixos's default `dnscache`) |
 | `sound` | `sound-cards` |
-| `desktop` | `seatd` `run-user` `ly` `backlight` `power-profile` (with `menu-laptop`) |
+| `desktop` | `seatd` `run-user` `ly` `xdg-etc` `backlight` `power-profile` (with `menu-laptop`) |
 | `touchscreen` | none: programs and one `/etc/mango` file; everything of its own is started by mango, not by s6 |
 | `dotfiles` | `dotfiles` |
 | `zsh` | `zsh-etc` |
@@ -386,8 +386,9 @@ silent.
 **What's in the session:** `foot` (terminal, Alt+Return),
 `instantmenu` with the utilities made of it ([the menu](#the-menu), below),
 mesa, the portals (`xdg-desktop-portal` with the
-`-wlr` and `-termfilechooser` backends — [the portals](#the-portals)), `nnn`
-(the file manager, and the file picker), `mako` and `libnotify` (notifications — the
+`-wlr`, `-termfilechooser` and `-luminous` backends — [the portals](#the-portals)),
+`nnn` (the file manager, and the file picker), `xdg-user-dirs` (the home
+folders, made at login), `mako` and `libnotify` (notifications — the
 first `notify-send` starts mako, it needs no entry anywhere), `cliphist`
 and `wl-clip-persist`, `libsecret` (`secret-tool`, and the library programs
 store passwords through), `grim slurp wayfreeze satty` (screenshots),
@@ -444,6 +445,7 @@ audio go to mpv).
 | `run-user` | creates `/run/user/<uid>`, mode 0700, owned by you. ly sets `XDG_RUNTIME_DIR` to it but doesn't create it (elsewhere logind does) |
 | `ly` | the login screen on tty1. mango is the only session offered (ly's built-in "shell" and "xinitrc" entries are turned off; tty2 has a console login if you want a plain shell), and you are the default user. Starts after `seatd`, `run-user`, `pam-helpers`, and `sound-cards` too when the host has the [`sound`](#sound) mixin, so a session never starts PipeWire before the cards are visible to it |
 | `backlight` | gives `_video` write access to `/sys/class/backlight/*/brightness`, so the brightness keys and `brightnessctl` work. Elsewhere this is a udev rule. It waits up to ten seconds, because the GPU driver may create the backlight a little after boot |
+| `xdg-etc` | makes `/etc/xdg` a link to the session's own `sw/etc/xdg`, so a program started from somewhere that never set `XDG_CONFIG_DIRS` — a tty, an ssh login, a `.desktop` file run from outside mango — reads the same `gtk-3.0/settings.ini` as everything else instead of coming up unthemed. A real directory at `/etc/xdg` is left alone, like `etc-ssl`'s |
 | `power-profile` | the same for the three files that say how hard the CPU may work — `/sys/firmware/acpi/platform_profile` and each policy's `scaling_governor` and `energy_performance_preference` — so `sixos-power-profile` needs no root. Only with `menu-laptop` |
 
 ## The portals
@@ -458,9 +460,16 @@ implements that interface. Two are installed:
 
 | interface | backend | what it is |
 | --- | --- | --- |
-| `Screenshot`, `ScreenCast` | `wlr` | screen sharing, through wlroots' own screencopy |
+| `Screenshot`, `ScreenCast` | `wlr` | screen sharing and screenshots; colour picking is `slurp -p` + grim, built in |
 | `FileChooser` | `termfilechooser` | the open/save dialog, answered by nnn in a foot window |
+| `Settings` | `luminous` | the light/dark preference every toolkit asks for |
+| `Access` | `luminous` | the "allow this?" dialog other portals put up |
+| `RemoteDesktop` | `luminous` | injected input — what Wayland auto-type needs |
 | everything else | *none* | `default=none`, below |
+
+`luminous` is [xdg-desktop-portal-luminous](https://github.com/waycrate/xdg-desktop-portal-luminous),
+a second wlroots backend (not a GNOME or Hyprland one). It also implements
+Screenshot and ScreenCast, but those stay with `wlr`.
 
 `default=none` rather than a catch-all means every interface either has a
 backend named outright or has none at all, so nothing is quietly answered by a
@@ -469,23 +478,78 @@ backend that happens to list this desktop in its `.portal` file's `UseIn=`.
 `dwl;sway;river;...` — which is exactly why naming the backend per interface
 matters here. `portals.conf` wins over `UseIn=`.)
 
-**No gtk backend**, so the interfaces only it provided are gone with it. One is
-worth knowing about: **`Settings`**, which is how a program asks for the
-system's light/dark preference. Without it Chromium, Electron and GTK4 programs
-fall back to their own default rather than following one setting. The rest —
+**No gtk backend.** What it used to provide is covered: `Settings` and
+`Access` by luminous, `FileChooser` by termfilechooser. What is left over —
 `AppChooser` (the "Open with ..." dialog for a type no program is registered
-for), `Print`, `Email`, `Account`, `Wallpaper`, `Lockdown`, `Access` — only
-ever mattered to sandboxed programs, and there are none here. `Notification`
-needs no backend either: a program here talks to mako over
-`org.freedesktop.Notifications` directly. To put all of it back, add
-`xdg-desktop-portal-gtk` to the session packages and set `default=gtk`.
+for), `Print`, `Email`, `Account`, `Wallpaper`, `Lockdown` — only ever mattered
+to sandboxed programs, and there are none here. `Notification` needs no backend
+either: a program here talks to mako over `org.freedesktop.Notifications`
+directly, and `Inhibit` likewise goes straight to mango's
+`zwp_idle_inhibit_manager_v1`.
 
-**Screen sharing picks a screen** because `chooser_cmd` names slurp by path.
-xdg-desktop-portal-wlr has no picker of its own: left at `chooser_type=default`
-it hunts for slurp, wmenu, wofi, rofi, bemenu, mew or fuzzel on `$PATH` and, if
-it finds none, shares an arbitrary output without asking — which is why screen
-sharing on a wlroots desktop is so often reported as "shares the wrong screen"
-or "does nothing".
+**Every toolkit's file dialog is the portal's**, which is to say nnn, because
+the session sets `GTK_USE_PORTAL=1` and
+`QT_QPA_PLATFORMTHEME=xdgdesktopportal`. Without those each toolkit draws its
+own dialog and only sandboxed programs would ever see nnn. `GTK_USE_PORTAL`
+also covers Chromium and Electron — Discord, Helium — because they ask GTK for
+the dialog rather than talking to the portal themselves.
+
+**The theme.** GTK never asks the portal what a theme *is*, only whether to be
+dark, so `sw/etc/xdg/gtk-3.0/settings.ini` and `gtk-4.0/settings.ini` set the
+theme, icons, cursor and UI font, and luminous's `Settings` carries light/dark
+on top of that. Both halves are needed. The two files differ because GTK3 and
+GTK4 take different keys and GTK prints `Unknown key gtk-...` for anything it
+does not recognise: `gtk-button-images`, `gtk-menu-images` and
+`gtk-application-prefer-dark-theme` are GTK3's alone.
+
+**Choosing what to share** is `sixos-portal-choose`: **you click the window or
+the screen you want**, and instantmenu is what offers that choice and catches
+everything clicking cannot reach.
+
+xdg-desktop-portal-wlr has no picker of its own — left at
+`chooser_type=default` it hunts for slurp, wmenu, wofi, rofi, bemenu, mew or
+fuzzel on `$PATH` and, finding none, shares an arbitrary output without asking,
+which is why screen sharing on a wlroots desktop is so often reported as
+"shares the wrong screen" or "does nothing". So it is given ours, as a `dmenu`
+chooser: xdpw writes one line per source on stdin — `Monitor: <name>
+<description>` per screen, `Window: <title> (<identifier>)` per open window —
+and reads back the one line chosen. Anything that is not one of those lines
+counts as "no".
+
+The menu's first two entries are `Click a window ...` and `Click a screen ...`,
+then every source as a line you can pick with the keyboard.
+
+- **A screen**: `slurp -or` names the output under the click, and that name is
+  matched back to the line xdpw gave us.
+- **A window**: there is no Wayland protocol for "which toplevel is under the
+  pointer" — `ext-foreign-toplevel-list-v1` lists windows but not where they
+  are. mango's own IPC has both, so `mmsg get all-clients` supplies one
+  `x,y WxH <label>` box per on-screen window and `slurp -r -f '%l'` returns the
+  label of the one clicked. The join between the two lists is exact and not a
+  guess: mango's `foreign_toplevel_id` *is* the identifier xdpw puts in its
+  label, so the identifier is matched on and never the title.
+- **A window on another tag** has no box — `is_visible` is false, there is
+  nothing on screen to click — so it stays a line in the menu. That is what
+  the list is for.
+
+Escape at either step shares nothing.
+
+**Windows are offered even when the program asked only for a screen.** A
+program states which source types it wants and xdpw lists only those, so a
+request for "a screen" comes with no window in it however many are open —
+and that is exactly what Electron sends, because with PipeWire it cannot
+enumerate sources itself, so Discord's picker shows one "Entire Screen" entry
+and asks for a monitor. xdpw is stricter about what it *lists* than about what
+it accepts, though: the label handed back is matched against every output and
+toplevel it knows of, `type_mask` having already done its work. So when no
+window was offered, the open windows are added to the list, labelled exactly as
+xdpw labels them, and picking one works. If a title changes in between, the
+label stops matching and nothing is shared, which is no worse than cancelling.
+
+Per-window sharing works at all because mango implements
+`ext-foreign-toplevel-image-capture-source-manager-v1` and xdpw 0.8 knows how
+to use it; older writeups saying wlroots can only share whole outputs are out
+of date.
 
 **The file picker is nnn.** termfilechooser runs a wrapper script with six
 arguments (multiple, directory, save, suggested path, the file to write the
@@ -498,10 +562,26 @@ Saving works the other way about: the dialog hands nnn a destination file —
 populated with instructions, `create_help_file` — for you to navigate to and
 pick.
 
-Both backends read their config from **`/etc/xdg`** and not from
-`XDG_CONFIG_DIRS`, so those two files are linked into `/etc` by
-[`extra-configuration-links`](#every-setting) rather than put in `sw/etc/xdg`
-next to `portals.conf`. `~/.config/<backend>/config` still wins over both.
+**Each backend is told its config file on the command line**, in our own copy
+of its D-Bus service file (`--config=...`). This is not a detail to skip: both
+backends find a config by searching
+`$XDG_CONFIG_HOME/<name>/{$XDG_CURRENT_DESKTOP,config}` and then
+`SYSCONFDIR/xdg/<name>/…`, and their man pages call that second path
+`/etc/xdg` — true of a `/usr` install, **false here**. meson compiles
+`-DSYSCONFDIR="<prefix>/etc"` in, so each backend only ever looks inside its
+own store path, where nothing but its shipped default can be. Left to itself
+termfilechooser therefore runs `yazi-wrapper.sh` under `kitty` — neither
+installed — and the file dialog dies with `could not execute … exit code -127`,
+which the asking program sees as `AccessDenied` and shows as *nothing
+happening at all*. `sw` resolves two packages offering the same file in favour
+of the earlier one in its list *and warns about it on every build*, so
+`portal-services` is `lib.hiPrio` instead: a collision goes quiet only when one
+side outranks the other.
+
+The copies in `sw/etc/xdg/xdg-desktop-portal-{wlr,termfilechooser}/config` are
+there to read and to copy from, not to be found. `~/.config/<backend>/config`
+*is* a directory they search, so a copy there wins over the one named on the
+command line.
 
 ## The keyring
 

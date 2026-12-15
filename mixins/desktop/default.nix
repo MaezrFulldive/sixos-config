@@ -93,11 +93,11 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
     # the screen locker checks your password the same way doas and ly do
     # (it needs the pam-helpers target's unix_chkpwd too, from the base mixin)
     "etc/pam.d/swaylock".__assign = pkgs.writeText "pam-swaylock" (import ../base/pam-unix.nix desktop-pkgs.linux-pam);
-    # The two portal backends read their config from /etc/xdg itself, not from
-    # XDG_CONFIG_DIRS, so these cannot go in sw/etc/xdg with portals.conf
-    # (`portals` in ./session.nix).  ~/.config/<name>/config still wins.
-    "etc/xdg/xdg-desktop-portal-wlr/config".__assign = session.wlr-config;
-    "etc/xdg/xdg-desktop-portal-termfilechooser/config".__assign = session.filechooser-config;
+    # The xdg-etc target below makes the link in /etc that this stands for,
+    # and s6-rc-update leaves an already-up oneshot alone even when its script
+    # changed, so nothing else would run it before the next boot.
+    "etc/redo-on-switch/xdg-etc".__assign = pkgs.writeText "redo-xdg-etc"
+      "the xdg-etc target makes a link in /etc; re-run it on every switch\n";
     "etc/mango/config.conf".__assign = session.mango-config;
     "etc/mango/sixos.conf".__assign = session.sixos-conf;
     "etc/mango/menu.conf".__assign = menu.menu-conf;
@@ -160,6 +160,32 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
     ]
     # so a session never starts sound before the cards are visible to it
     ++ lib.optional (has-mixin "sound") host.targets.sound-cards;
+  };
+
+  # /etc/xdg -> the session's own xdg directory.  XDG_CONFIG_DIRS points every
+  # program *in* the session at sw/etc/xdg; a program started from somewhere
+  # that never set it -- a tty, an ssh login, a .desktop file run by something
+  # outside mango -- falls back to the spec's default of /etc/xdg instead, and
+  # this is what makes that the same directory.  GTK is the one that notices:
+  # without it such a program reads no gtk-3.0/settings.ini and comes up
+  # unthemed next to everything else.
+  #
+  # It is *not* what makes the portal backends find their config -- they are
+  # given it on the command line (`portal-services` in ./session.nix).
+  targets.xdg-etc.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "xdg-etc-up" ''
+      #!${pkgs.runtimeShell}
+      want=/run/current-system/sw/etc/xdg
+      if [ -L /etc/xdg ]; then
+        [ "$(${pkgs.busybox}/bin/readlink /etc/xdg)" = "$want" ] ||
+          ${pkgs.busybox}/bin/ln -sfn "$want" /etc/xdg || true
+      elif [ ! -e /etc/xdg ]; then
+        ${pkgs.busybox}/bin/ln -s "$want" /etc/xdg || true
+      fi
+      # A real directory at /etc/xdg is left alone, like the etc-ssl target's.
+      true
+    '';
+    passthru.after = [ host.targets.mounts."" ];
   };
 
   # Let members of _video change the screen brightness (brightnessctl, the

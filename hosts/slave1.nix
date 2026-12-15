@@ -59,9 +59,10 @@
     # free software must be listed in lib/sources.nix.)
     packages = pkgs: with pkgs; [
       bat
-      yazi
       # thunderbird
     ];
+    # (nnn is the file manager and the file picker now, from the desktop
+    # mixin -- mixins/desktop/session.nix, docs/configuring.md#the-portals-and-the-file-picker)
 
     # Septabee is the "linux-offline" build, which needs no network of its
     # own.  The smaller one, which downloads the rest on first run:

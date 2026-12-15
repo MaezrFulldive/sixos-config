@@ -236,23 +236,48 @@ with the network and the rescue tools.
 A program that wants to take a screenshot, share a screen or show you a file
 dialog asks `xdg-desktop-portal`, which hands the job to a backend. Here:
 
-- **screen sharing and screenshots** go to `xdg-desktop-portal-wlr`, and it
-  asks which screen with slurp — click the one you mean.
+- **screen sharing** asks what to share: **click the window or the screen you
+  want.** You get an instantmenu with `Click a window ...` and
+  `Click a screen ...` at the top, then every source as a line you can pick
+  with the keyboard instead. Clicking a window works because mango's IPC knows
+  where each window is, which the Wayland protocols alone do not say; a window
+  on another tag isn't on screen to click, so pick it from the list. Windows
+  are offered even when the program asked only for a screen — which is what
+  Discord does. Escape shares nothing.
+- **screenshots and colour picking** go to `xdg-desktop-portal-wlr` as well,
+  which does both by clicking, built in.
 - **the open/save dialog** goes to `xdg-desktop-portal-termfilechooser`, which
   opens **nnn** in a foot window. Pick a file and quit; the program that asked
   gets what you chose. Saving hands nnn a destination file with instructions in
-  it — navigate to where you want it and pick it.
+  it — navigate to where you want it and pick it. Every toolkit uses it:
+  `GTK_USE_PORTAL=1` covers GTK *and* Chromium and Electron (they ask GTK for
+  the dialog), and `QT_QPA_PLATFORMTHEME=xdgdesktopportal` covers Qt.
 - **folders** open in nnn too: `xdg-open .`, a browser's "show in folder", and
   the menu's `sixos-open` all go through `sixos-files.desktop`, which runs
   `foot nnn`.
+- **light or dark** comes from `xdg-desktop-portal-luminous`, which also
+  answers the "allow this?" dialogs and `RemoteDesktop` (injected input).
 
-There is deliberately **no gtk backend**. The one thing that costs is that
-programs can't read a system light/dark preference, so Chromium, Electron and
-GTK4 apps use their own default; set each one's theme itself. Everything else
-gtk provided was only for sandboxed apps. If you want it back, add
-`xdg-desktop-portal-gtk` to the session packages in
-[`mixins/desktop/session.nix`](../mixins/desktop/session.nix) and change
-`default=none` to `default=gtk` in the same file's `portals.conf`.
+There is deliberately **no gtk backend** — luminous and termfilechooser cover
+what it used to do. To change light to dark and back, edit one line in
+`~/.config/xdg-desktop-portal-luminous/config.toml`:
+
+```toml
+color_scheme = "dark"   # "light", or "default" for no preference
+```
+
+It is re-read the moment you save it — no rebuild, no logging out. **Only
+those three values**: luminous panics on anything else and takes the
+light/dark answer down with it. The GTK theme, icons, cursor and UI font are
+separate, in `sw/etc/xdg/gtk-{3.0,4.0}/settings.ini`; your own
+`~/.config/gtk-3.0/settings.ini` wins over those.
+
+**Your home folders** — `Documents`, `Downloads`, `Pictures`, `Projects` and
+the rest — are made at login by `xdg-user-dirs-update`, which also writes
+`~/.config/user-dirs.dirs` so file dialogs and `xdg-user-dir PROJECTS` know
+where they are. It only ever adds, so one you move or delete stays as you left
+it. (`Projects` is not in the freedesktop set; nixpkgs' xdg-user-dirs carries
+it anyway.)
 
 To use a different file manager, point `cmd` in
 `~/.config/xdg-desktop-portal-termfilechooser/config` at one of the other
@@ -415,8 +440,8 @@ mango don't. If the last update broke something, pick
 `/etc/passwd`, `/etc/group`, `/etc/hosts`, `/etc/doas.conf` and
 `/etc/profile` are links into `/run/current-system/etc/`, so they follow each
 `switch`. So are `/etc/pam.d`, `/etc/ssl`, `/etc/nix`, `/etc/gitconfig`,
-`/etc/mango` and `/etc/fonts`. The rest of `/etc` is ordinary files you may
-edit.
+`/etc/xdg`, `/etc/mango` and `/etc/fonts`. The rest of `/etc` is ordinary
+files you may edit.
 
 To have the configuration manage another file, add it to
 `extra-configuration-links` in a mixin:

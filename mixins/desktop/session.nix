@@ -70,6 +70,24 @@ let
     NIXOS_OZONE_WL = "1";                   # nixpkgs' Electron programs (Discord ...) run on Wayland, not X11
     SSH_AUTH_SOCK = ssh-auth-sock;          # the session's ssh-agent (below)
     DBUS_SESSION_BUS_ADDRESS = "unix:path=${session-bus}";
+
+    # Every toolkit's "open a file" dialog goes through the portal, which is
+    # to say through nnn (`portals` below).  Without these each toolkit draws
+    # its own: GTK its file chooser, Qt its own, and the portal would only
+    # ever be used by sandboxed programs.
+    #
+    # GTK_USE_PORTAL also covers Chromium and Electron -- Discord, Helium --
+    # because they ask GTK for the dialog rather than talking to the portal
+    # themselves, so telling GTK to use the portal is what moves them too.
+    GTK_USE_PORTAL = "1";
+    # Qt's portal platform theme (qtbase ships libqxdgdesktopportal.so): the
+    # file dialog, and the light/dark preference from the Settings portal.
+    QT_QPA_PLATFORMTHEME = "xdgdesktopportal";
+    # There is no at-spi accessibility bus here, and every GTK program says so
+    # on startup ("Unable to acquire the address of the accessibility bus ...
+    # GTK_A11Y should be set to 'none'"), which is GTK telling us to set this.
+    # Take it out again if you ever add at-spi2-core and want a screen reader.
+    GTK_A11Y = "none";
   } // locale-env // lib.optionalAttrs (browser != null) {
     BROWSER = browser.command;
   };
@@ -132,12 +150,25 @@ let
   # once.  So each of them is started through this: it waits for the socket
   # mango creates, names it in WAYLAND_DISPLAY, and only then execs the
   # program.  (`wayland-0.lock` matches the same glob and is not a socket.)
+  # It also tells the session bus what WAYLAND_DISPLAY is, which matters more
+  # than it looks: a program D-Bus *activates* inherits the bus's activation
+  # environment, not the session's, and mango's own
+  # `dbus-update-activation-environment` line cannot run before mango is up.
+  # A portal backend activated in that window -- and at login something always
+  # is -- gets no WAYLAND_DISPLAY, so every terminal or menu it goes on to
+  # start has no display to open and dies, which is what the file dialog and
+  # the screen-share chooser silently failing looked like.  Only
+  # WAYLAND_DISPLAY is pushed, the one value just worked out here: anything
+  # else risks overwriting a good value with an empty one from whatever
+  # environment this happens to be running in.
   sixos-await-mango = p.writeShellScript "sixos-await-mango" ''
     for _ in $(seq 150); do
       for sock in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do
         case $sock in *.lock) continue ;; esac
         [ -S "$sock" ] || continue
         export WAYLAND_DISPLAY="''${sock##*/}"
+        ${dbus}/bin/dbus-update-activation-environment WAYLAND_DISPLAY \
+          >/dev/null 2>&1 || true
         exec "$@"
       done
       sleep 0.1
@@ -315,20 +346,230 @@ let
   # Notification needs no backend: a program here is not sandboxed and talks
   # to mako over org.freedesktop.Notifications directly.
 
-  # xdg-desktop-portal-wlr has no output picker of its own.  With
-  # `chooser_type=default` it looks for one among slurp, wmenu, wofi, rofi,
-  # bemenu, mew and fuzzel on $PATH and, finding none, screencasts an
-  # arbitrary output without asking -- which is why screen sharing on a
-  # wlroots desktop is so often reported as "picks the wrong screen" or
-  # "silently does nothing".  slurp is installed here (the screenshot tools
-  # use it), so it is named outright, by path: click a screen to share it.
+  # The GTK settings both GTK3 and GTK4 read, from sw/etc/xdg through
+  # XDG_CONFIG_DIRS and from /etc/xdg (the `xdg-etc` target in ./default.nix)
+  # for a program the session did not start.  ~/.config/gtk-3.0/settings.ini
+  # wins over both, which is where a change of your own belongs.
+  # GTK3 and GTK4 do not take the same keys, and GTK warns on stderr about
+  # every key it does not know ("Unknown key gtk-... in .../settings.ini"), so
+  # they get a file each rather than one shared file with the union in it.
+  # What they have in common is here.
+  gtk-settings-common = ''
+    gtk-theme-name=Adwaita
+    gtk-icon-theme-name=Adwaita
+    gtk-cursor-theme-name=Adwaita
+    gtk-cursor-theme-size=24
+    gtk-font-name=Noto Sans 11
+    # The titlebar is mango's business, not GTK's.
+    gtk-decoration-layout=:
+  '';
+
+  gtk3-settings = p.writeText "gtk3-settings.ini" (''
+    [Settings]
+  '' + gtk-settings-common + ''
+    # Adwaita's dark variant, built into GTK -- no theme package to install.
+    # GTK3 from 3.24.39 also reads the Settings portal's colour scheme
+    # (luminous), and this is what an older one reads instead.
+    gtk-application-prefer-dark-theme=true
+    # No button or menu icons: GTK's own default for over a decade, and the
+    # icon themes no longer carry half of them.  (GTK4 dropped both keys.)
+    gtk-button-images=0
+    gtk-menu-images=0
+  '');
+
+  # GTK4 has libadwaita rather than a theme, and takes light/dark from the
+  # Settings portal, so neither gtk-theme-name nor prefer-dark-theme does
+  # anything here -- the font, the icons and the cursor still do.
+  gtk4-settings = p.writeText "gtk4-settings.ini" (''
+    [Settings]
+  '' + gtk-settings-common);
+
+  # Both of these backends find their config by searching, in order,
+  # $XDG_CONFIG_HOME/<name>/{$XDG_CURRENT_DESKTOP,config} and then
+  # SYSCONFDIR/xdg/<name>/{...}.  Their man pages call that second one
+  # /etc/xdg, which is true of a /usr install and **not** of this one: meson
+  # compiles `-DSYSCONFDIR="<prefix>/etc"` in, so each one only ever looks
+  # inside its own store path -- where nothing but its shipped default can
+  # be.  Left alone, termfilechooser therefore runs its built-in default of
+  # `yazi-wrapper.sh` under `kitty`, neither of which is installed, and the
+  # file dialog dies with "could not execute ... exit code -127", which a
+  # program sees as AccessDenied and shows as nothing happening at all.
   #
-  # xdpw reads this from /etc/xdg (not XDG_CONFIG_DIRS, so not from sw/etc/xdg
-  # like portals.conf); ~/.config/xdg-desktop-portal-wlr/config still wins.
+  # So the config is named on the command line instead -- both accept
+  # `--config=<file>` -- in our own copy of each backend's D-Bus service
+  # file, which outranks the one each backend ships the same way
+  # xdg-config's mango-portals.conf outranks mango's own.
+  #
+  # (`SystemdService=` is left out of both: there is no systemd here, and
+  # `Exec=` is what D-Bus falls back to.)
+  #
+  # hiPrio rather than leaning on the order of `packages`: sw resolves a
+  # same-path collision in favour of the earlier package *and warns about it*
+  # on every build; it only goes quiet when one side outranks the other.
+  # `p.lib.hiPrio`, not `p.hiPrio`: nixpkgs took it off pkgs itself and the
+  # alias warns on every evaluation, which is the thing being avoided here.
+  portal-services = p.lib.hiPrio (p.linkFarm "sixos-portal-services" {
+    "share/dbus-1/services/org.freedesktop.impl.portal.desktop.termfilechooser.service" =
+      p.writeText "termfilechooser.service" ''
+        [D-BUS Service]
+        Name=org.freedesktop.impl.portal.desktop.termfilechooser
+        Exec=${p.xdg-desktop-portal-termfilechooser}/libexec/xdg-desktop-portal-termfilechooser --config=${filechooser-config}
+      '';
+    "share/dbus-1/services/org.freedesktop.impl.portal.desktop.wlr.service" =
+      p.writeText "wlr.service" ''
+        [D-BUS Service]
+        Name=org.freedesktop.impl.portal.desktop.wlr
+        Exec=${p.xdg-desktop-portal-wlr}/libexec/xdg-desktop-portal-wlr --config=${wlr-config}
+      '';
+  });
+
+  # luminous answers the Settings portal, which is how a program asks whether
+  # to be light or dark.  It reads one file and only one -- a hardcoded
+  # $HOME/.config/xdg-desktop-portal-luminous/config.toml, not XDG_CONFIG_HOME
+  # and not /etc -- and reloads it as it changes, so the session writes it
+  # once, if it isn't there, and leaves it yours to edit afterwards.
+  #
+  # `color_scheme` must be exactly "dark", "light" or "default": luminous
+  # matches it with an `unreachable!()` arm and anything else panics the
+  # portal, taking the light/dark answer down with it.  (`contrast` and
+  # `reduced_motion` fall back safely, so those are only worth setting if you
+  # want them.)
+  luminous-config = p.writeText "luminous-config.toml" ''
+    # xdg-desktop-portal-luminous: what programs are told to look like.
+    # Edit and save -- it is re-read at once, no rebuild and no restart.
+    # color_scheme: "dark", "light" or "default" (no preference).  Nothing else.
+    color_scheme = "dark"
+  '';
+
+  # What xdg-desktop-portal-wlr asks when a program wants to share a screen.
+  #
+  # It is a `dmenu` chooser: xdpw writes one line per shareable source on
+  # stdin -- `Monitor: <name> <description>` for each screen, `Window:
+  # <title> (<identifier>)` for each open window -- and reads back the one
+  # line that was chosen.  Anything that is not one of those lines counts as
+  # "the user said no", so this prints a line through untouched or nothing
+  # at all.
+  #
+  # A window cannot be picked by clicking it: there is no protocol for
+  # "which toplevel is under the pointer", only the list of them
+  # (ext-foreign-toplevel-list-v1).  So the list goes through instantmenu,
+  # like every other list on this machine -- and a *screen*, which can be
+  # clicked, is the first entry: slurp names the output under the click, and
+  # that name is matched back to the line xdpw gave us.
+  sixos-portal-choose = p.writeShellApplication {
+    name = "sixos-portal-choose";
+    runtimeInputs = [ pk.instantmenu pk.mangowc ] ++ (with p; [ slurp jq gnugrep coreutils ]);
+    text = ''
+      sources=$(cat)
+      [ -n "$sources" ] || exit 0
+
+      click_window="Click a window ..."
+      click_screen="Click a screen ..."
+
+      # mango's IPC socket, for the window geometry below.  The compositor
+      # puts its path in MANGO_INSTANCE_SIGNATURE for the programs it starts,
+      # and this is not one of those -- xdpw started it, and xdpw was started
+      # by D-Bus -- so it is found the same way the Wayland socket is.
+      if [ -z "''${MANGO_INSTANCE_SIGNATURE:-}" ]; then
+        for sock in "$XDG_RUNTIME_DIR"/mango-*.sock; do
+          [ -S "$sock" ] || continue
+          MANGO_INSTANCE_SIGNATURE=$sock
+          export MANGO_INSTANCE_SIGNATURE
+          break
+        done
+      fi
+
+      # What xdpw offered.  A program says whether it wants screens, windows
+      # or both, and xdpw lists only what was asked for -- so a program that
+      # asks for "a screen" gets no window in the list however many are open.
+      # Electron does exactly that: with PipeWire it cannot enumerate sources
+      # itself, so Discord's own picker shows a single "Entire Screen" entry
+      # and the request that follows asks for a monitor alone.
+      #
+      # xdpw is stricter about what it *lists* than about what it accepts: the
+      # label that comes back is matched against every output and every
+      # toplevel it knows of, `type_mask` having already done its work.  So
+      # when no window was offered, the open windows are added here, labelled
+      # exactly as xdpw labels them, and picking one works anyway.  (Should a
+      # title change between this and the match, the label stops matching and
+      # nothing is shared -- no worse than having cancelled.)
+      # One query, read twice: the list below and the boxes further down
+      # describe the same windows, and asking mango twice would let one
+      # appear in the menu without a box to click (or the other way about).
+      clients=$(mmsg get all-clients 2>/dev/null || true)
+
+      # (a title is one line of the menu, and one line of xdpw's stdin, so a
+      # stray newline or tab in one becomes a space -- the same gsub the
+      # window switcher does in ./menu, for the same reason.)
+      if ! printf '%s\n' "$sources" | grep -q '^Window: '; then
+        windows=$(printf '%s' "$clients" \
+          | jq -r '.clients[]? | select(.is_visible) |
+                   "Window: \(.title // "" | gsub("[\\n\\t]"; " ")) (\(.foreign_toplevel_id))"' \
+              2>/dev/null || true)
+        [ -z "$windows" ] || sources="$sources"$'\n'"$windows"
+      fi
+
+      # One slurp box per window that is both on screen and in the list,
+      # labelled with its identifier.  `foreign_toplevel_id` is mango's name
+      # for the very identifier xdpw puts in its label, so the two join
+      # exactly -- the identifier, never the title, is what is matched on.
+      #
+      # A window on another tag has no box: `is_visible` is false and there is
+      # nothing on screen to click.  It stays in the menu below.
+      boxes=""
+      while read -r geom size id; do
+        [ -n "''${id:-}" ] || continue
+        case $sources in
+          *"($id)"*) boxes="''${boxes}$geom $size $id"$'\n' ;;
+        esac
+      done <<EOF
+      $(printf '%s' "$clients" \
+        | jq -r '.clients[]? | select(.is_visible) |
+                 "\(.x),\(.y) \(.width)x\(.height) \(.foreign_toplevel_id)"' 2>/dev/null || true)
+      EOF
+
+      menu=""
+      [ -n "$boxes" ] && menu="$click_window"$'\n'
+      menu="''${menu}$click_screen"$'\n'"$sources"
+
+      choice=$(printf '%s\n' "$menu" | instantmenu -l 12 -r -p 'share') || exit 0
+      [ -n "$choice" ] || exit 0              # Escape: nothing is shared
+
+      case $choice in
+        "$click_window")
+          # -r restricts the selection to the boxes on stdin; %l prints the
+          # label of the one clicked, which is the window's identifier.
+          id=$(printf '%s' "$boxes" | slurp -r -f '%l') || exit 0
+          [ -n "$id" ] || exit 0
+          printf '%s\n' "$sources" | grep -m1 -F "($id)" || exit 0
+          ;;
+        "$click_screen")
+          # -o selects a whole output, -r keeps the selection to one of them
+          name=$(slurp -f '%o' -or) || exit 0
+          [ -n "$name" ] || exit 0
+          # xdpw labels a screen "Monitor: <name> <description>", so match the
+          # name exactly -- up to the space before the description, or the end
+          # of the line when there is no description.
+          printf '%s\n' "$sources" | grep -m1 -E "^Monitor: $name( |$)" || exit 0
+          ;;
+        *)
+          printf '%s\n' "$choice"
+          ;;
+      esac
+    '';
+  };
+
+  # Left at `chooser_type=default` xdpw looks for a picker among slurp,
+  # wmenu, wofi, rofi, bemenu, mew and fuzzel on $PATH and, finding none,
+  # screencasts an arbitrary output without asking -- which is why screen
+  # sharing on a wlroots desktop is so often reported as "picks the wrong
+  # screen" or "silently does nothing".  Ours is named outright, by path.
+  #
+  # ~/.config/xdg-desktop-portal-wlr/config still wins over this.
   wlr-config = p.writeText "xdg-desktop-portal-wlr.conf" ''
     [screencast]
-    chooser_type=simple
-    chooser_cmd=${p.slurp}/bin/slurp -f %o -or
+    chooser_type=dmenu
+    chooser_cmd=${sixos-await-mango} ${sixos-portal-choose}/bin/sixos-portal-choose
   '';
 
   # What termfilechooser runs to ask you for a file.  It is upstream's own
@@ -341,12 +582,17 @@ let
   sixos-filechooser = p.writeShellScript "sixos-filechooser" ''
     export PATH=${lib.makeBinPath (with p; [ nnn foot bash coreutils gnused ])}
     export TERMCMD=${lib.escapeShellArg "${p.foot}/bin/foot --title=termfilechooser"}
-    exec ${p.xdg-desktop-portal-termfilechooser}/share/xdg-desktop-portal-termfilechooser/nnn-wrapper.sh "$@"
+    # through sixos-await-mango: this runs inside a portal backend, which may
+    # have been activated before the bus knew WAYLAND_DISPLAY, and foot needs
+    # it.  With the socket already there it costs one glob.
+    exec ${sixos-await-mango} \
+      ${p.xdg-desktop-portal-termfilechooser}/share/xdg-desktop-portal-termfilechooser/nnn-wrapper.sh "$@"
   '';
 
-  # termfilechooser's own config, read from /etc/xdg like xdpw's above.
-  # `cmd` is an absolute path, so none of the /usr/share directories it would
-  # otherwise search for a wrapper have to exist.
+  # termfilechooser's own config.  `cmd` is an absolute path, so none of the
+  # /usr/share directories it would otherwise search for a wrapper have to
+  # exist.  Which file this is comes from `portal-services` below, not from
+  # any directory the backend searches.
   filechooser-config = p.writeText "xdg-desktop-portal-termfilechooser.conf" ''
     [filechooser]
     cmd=${sixos-filechooser}
@@ -379,6 +625,24 @@ let
         [ -S ${session-bus} ] && break
         sleep 0.1
       done
+    fi
+
+    # ~/Documents, ~/Downloads, ~/Pictures, ~/Projects ... made if they are
+    # missing, and written to ~/.config/user-dirs.dirs where a file dialog or
+    # `xdg-user-dir PROJECTS` reads them.  nixpkgs' xdg-user-dirs carries
+    # PROJECTS in its defaults on top of the standard set, and the wrapper
+    # puts its own etc/xdg on XDG_CONFIG_DIRS, so it finds them whatever the
+    # session set.  It only ever adds, so a directory you moved or deleted
+    # stays as you left it.
+    ${p.xdg-user-dirs}/bin/xdg-user-dirs-update || true
+
+    # luminous's one file (see above), written once and then left alone
+    # $HOME/.config, not $XDG_CONFIG_HOME: luminous hardcodes it
+    luminous_config="$HOME/.config/xdg-desktop-portal-luminous/config.toml"
+    if [ ! -e "$luminous_config" ]; then
+      ${p.busybox}/bin/mkdir -p "''${luminous_config%/*}" &&
+        ${p.busybox}/bin/cp ${luminous-config} "$luminous_config" &&
+        ${p.busybox}/bin/chmod u+w "$luminous_config" || true
     fi
 
     ${sixos-audio} &
@@ -498,6 +762,14 @@ let
 
   # sw/etc/xdg: which portal implements what, and default applications
   xdg-config = p.linkFarm "sixos-xdg-config" ({
+    # These two are here to be read and edited, not to be found: neither
+    # backend would ever look in this directory (see `portal-services`
+    # above -- each is told its config file on the command line instead).
+    # Copy one to ~/.config/<name>/config and that copy wins, since that
+    # *is* a directory they search.
+    "etc/xdg/xdg-desktop-portal-wlr/config" = wlr-config;
+    "etc/xdg/xdg-desktop-portal-termfilechooser/config" = filechooser-config;
+
     # Which backend implements what (`portals` above).  `default=none` rather
     # than a catch-all backend: every interface either has a backend named
     # here or has none, so nothing is answered by a backend that happens to
@@ -513,8 +785,27 @@ let
       org.freedesktop.impl.portal.ScreenCast=wlr
       org.freedesktop.impl.portal.Screenshot=wlr
       org.freedesktop.impl.portal.FileChooser=termfilechooser
+      org.freedesktop.impl.portal.Settings=luminous
+      org.freedesktop.impl.portal.Access=luminous
+      org.freedesktop.impl.portal.RemoteDesktop=luminous
       org.freedesktop.impl.portal.Inhibit=none
     '';
+
+    # GTK does not ask the portal what a theme *is*, only (since 3.24.39)
+    # whether to be dark -- so the theme, the icons, the cursor and the UI
+    # font are set here, and the light/dark preference comes from the
+    # Settings portal (luminous) on top.  Both halves are needed: without
+    # this file a GTK program falls back to Adwaita at its default size with
+    # whatever icon theme it finds first, which is what "the GTK theme is
+    # broken" looks like.
+    #
+    # gtk-application-prefer-dark-theme is Adwaita's own dark variant, built
+    # into GTK -- no theme package to install - and it is what an older GTK3
+    # program that ignores the portal reads instead.
+    "etc/xdg/gtk-3.0/settings.ini" = gtk3-settings;
+    # GTK4 reads the same keys from its own directory (and takes the colour
+    # scheme from the portal; gtk-theme-name it ignores, it has libadwaita).
+    "etc/xdg/gtk-4.0/settings.ini" = gtk4-settings;
 
     # nnn as the file manager, for everything that opens a folder.  nnn's own
     # nnn.desktop says `Terminal=true`, which the menu honours (it puts
@@ -562,14 +853,13 @@ let
 in
 {
   inherit mango-config sixos-conf;
-  # linked into /etc/xdg by ./default.nix: neither backend reads
-  # XDG_CONFIG_DIRS, so sw/etc/xdg (where portals.conf goes) is no use to them
-  inherit wlr-config filechooser-config;
 
   packages = [
-    xdg-config      # first: its mango-portals.conf wins over mango's own
+    portal-services # each backend started with --config=<ours> (see above)
+    xdg-config      # its mango-portals.conf wins over mango's own
     mango
     sixos-screenshot
+    sixos-portal-choose   # which screen or window to share (instantmenu + slurp)
   ] ++ lib.optionals keepassxc [
     sixos-secrets       # KeePassXC, with the settings the Secret Service needs
     secrets-service     # ... and what starts it when something asks for a secret
@@ -578,7 +868,9 @@ in
     mesa                    # GPU drivers
     xdg-desktop-portal xdg-desktop-portal-wlr
     xdg-desktop-portal-termfilechooser   # the FileChooser portal, answered by nnn
+    xdg-desktop-portal-luminous          # Settings (light/dark), Access, RemoteDesktop
     nnn                     # the file manager, and the file picker (`sixos-filechooser`)
+    xdg-user-dirs           # ~/Documents, ~/Downloads, ~/Projects ... (`mango-session` below)
     pipewire wireplumber    # sound; `wpctl status` shows the devices
     wl-clipboard            # wl-copy, wl-paste
     mako libnotify          # notifications (started by the first one), notify-send
