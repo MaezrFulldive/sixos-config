@@ -39,9 +39,20 @@ let
   # and hand it over -- the overlay below.  `channel` is which release the
   # weekly update follows: "latest", or "stable" to sit a few days behind.
   # mixins/dev.nix
+  #
+  # `manifest` is which of the two upstream publishes per release, and it has
+  # to be the one nixpkgs' package expects, because the manifest says how the
+  # binary is packed and the installPhase is written for one of them: a
+  # release branch still takes `manifest.json` and copies the binary out,
+  # while nixos-unstable takes `manifest.zst.json` and runs `unzstd` over it.
+  # Hand over the wrong one and the build dies in installPhase with
+  # "zstd: ...: unsupported format" (or, the other way about, a shell binary
+  # that is really a zstd stream).  Check
+  # pkgs/by-name/cl/claude-code/package.nix's `manifest ?` default when the
+  # nixpkgs-desktop pin moves between channels.
   claude-code-manifest = builtins.fetchurl {
     name = "claude-code-manifest.json";
-    url = "${pins.claude-code.url}/${pins.claude-code.version}/manifest.json";
+    url = "${pins.claude-code.url}/${pins.claude-code.version}/${pins.claude-code.manifest}";
     inherit (pins.claude-code) sha256;
   };
 

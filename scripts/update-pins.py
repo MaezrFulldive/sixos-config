@@ -117,7 +117,7 @@ def update_readme(pins):
     cc = pins["claude-code"]
     rows.append(
         f"| Claude Code (mixins/dev.nix) | [downloads.claude.ai]"
-        f"({cc['url']}/{cc['version']}/manifest.json) `{cc['channel']}` "
+        f"({cc['url']}/{cc['version']}/{cc['manifest']}) `{cc['channel']}` "
         f"| `{cc['version']}` |")
     for key, label in OWN_REPOS.items():
         r = pins[key]
@@ -189,7 +189,7 @@ def main():
     if version != c["version"]:
         changes.append(f"claude-code ({c['channel']}): {c['version']} -> {version}")
         c["version"] = version
-        c["sha256"] = prefetch_file(f"{c['url']}/{version}/manifest.json")
+        c["sha256"] = prefetch_file(f"{c['url']}/{version}/{c['manifest']}")
 
     # the repositories that follow a branch.  septabee-nix updates itself
     # every few hours (it follows upstream's Septabee builds), so following
