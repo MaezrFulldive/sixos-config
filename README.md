@@ -74,6 +74,8 @@ Anywhere with Nix, to build a machine without installing it:
 nix-build -A hosts.slave1.configuration
 ```
 
+New here? Start with the [user guide](docs/user-guide.md).
+
 The [docs](docs/README.md) cover the rest: [configuring a machine](docs/configuring.md),
 [hosts and mixins](docs/mixins.md) (and [every mixin in
 detail](docs/mixins-reference.md)), [several machines](docs/multiple-machines.md),

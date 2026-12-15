@@ -5,6 +5,7 @@ installing. These pages cover living with the result:
 
 | page | read it when |
 | --- | --- |
+| [User guide](user-guide.md) | you are new here: installing, the first ten minutes, the keys, changing and updating the system |
 | [Configuring a machine](configuring.md) | you want to add a program, change a setting, update, look at a service or its logs, roll back |
 | [Hosts and mixins](mixins.md) | you want to know what a host file is made of, or write a mixin of your own |
 | [Every mixin, in detail](mixins-reference.md) | you want to look one up: its settings and their defaults, the services it starts, what it needs |
