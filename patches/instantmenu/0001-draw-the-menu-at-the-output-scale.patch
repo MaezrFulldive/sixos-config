@@ -1,0 +1,539 @@
+From: sixos-config <mixins/desktop/packages.nix>
+Subject: [PATCH] draw the menu at the output's scale, not the compositor's
+
+instantmenu 5.2.4 works in logical pixels everywhere: it asks layer-shell for
+a surface W logical pixels wide and attaches a buffer of exactly W pixels with
+the default `buffer_scale` of 1.  On an unscaled output that is right.  On a
+scaled one the compositor has to stretch that buffer up to the panel's real
+resolution -- on slave1's eDP, 1.75x -- and the menu comes out visibly soft
+and chunky next to every other window on the screen.  Nothing in the font
+configuration can fix it: a larger `size=` only makes the blur bigger.
+
+So the menu core is moved into buffer pixels.  `Backend::scale_factor` is the
+new seam: X11 leaves it at 1.0 and is untouched, while the Wayland backend
+reports what its outputs want and multiplies the root geometry it hands the
+core by it.  `scale_config` then converts the lengths the user gave -- the
+font size, the border, `--line-height`, `--width`, the offsets -- so the menu
+grows with the coordinate space instead of becoming a small menu on a big
+screen.  Everything else (the cell padding, the line height derived from the
+font) already follows the font metrics and needs no change.
+
+Wayland still speaks logical pixels in exactly two places, and those are the
+only places the factor is divided back out: the geometry handed to
+layer-shell, and the pointer coordinates the compositor sends.
+
+The finished buffer is published through `wp_viewport`, which the client
+already binds for its pointer probes.  `wl_surface.set_buffer_scale` would
+have been the obvious tool and is the wrong one here: it only takes integers,
+so a 1.75 output would have to be drawn at 2 and resampled back down.  A
+viewport maps a buffer of any pixel size onto the logical size layer-shell was
+asked for, so the menu can be drawn at exactly 1.75 and land on whole physical
+pixels.
+
+Learning that 1.75 without `wp_fractional_scale_v1` (which this client does
+not bind) is what `OutputEntry::scale` is for: `wl_output.mode` is in physical
+pixels and `xdg_output.logical_size` is the logical size of the same output,
+so their ratio is the real scale.  `wl_output.scale`, which a compositor
+rounds up to 2, is kept as the fallback.
+
+One factor covers the whole root space -- the largest of the outputs' -- since
+a single coordinate system cannot hold two.  On a mixed-scale setup the other
+outputs get an over-sampled menu, which is sharp; the bug being fixed is the
+opposite case.
+
+Sent upstream in spirit rather than in patch form: it is a rewrite of how the
+client thinks about coordinates, not a change that applies cleanly as a
+feature flag.
+---
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -220,6 +220,16 @@
+     fn monitors(&self) -> &[MonitorInfo];
+     /// Size of the root window / total output area (`drw->w/h`).
+     fn root_size(&self) -> Size;
++    /// Buffer pixels per logical pixel on this display.
++    ///
++    /// Every length the menu core deals in -- the font size, the padding,
++    /// the geometry the backend is handed back -- is in buffer pixels, so a
++    /// scaled display is drawn at its own resolution rather than being
++    /// enlarged by the compositor afterwards. X11 has no such notion and
++    /// leaves this at 1.0; the Wayland backend reports its outputs' scale.
++    fn scale_factor(&self) -> f32 {
++        1.0
++    }
+     /// Global pointer position (`getrootptr`). The Wayland implementation may
+     /// block briefly while it maps and tears down temporary input surfaces;
+     /// callers should only ask when pointer coordinates are actually needed.
+--- a/src/backend/wayland/dispatch.rs
++++ b/src/backend/wayland/dispatch.rs
+@@ -133,6 +133,8 @@
+                                 rect: Rect::default(),
+                                 name: String::new(),
+                             },
++                            mode_px: (0, 0),
++                            wl_scale: 1,
+                         });
+                     }
+                     "wl_seat" => {
+@@ -204,7 +206,13 @@
+             } if flags.contains(wl_output::Mode::Current) => {
+                 state.outputs[i].info.rect.w = width;
+                 state.outputs[i].info.rect.h = height;
++                /* kept even after xdg-output overwrites info.rect with the
++                 * logical size: mode/logical is the output's real scale */
++                state.outputs[i].mode_px = (width, height);
+             }
++            wl_output::Event::Scale { factor } => {
++                state.outputs[i].wl_scale = factor;
++            }
+             wl_output::Event::Name { name } => {
+                 state.outputs[i].info.name = name;
+             }
+@@ -401,9 +409,11 @@
+                 state.pointer_enter_serial = serial;
+                 let f = if state.surface.as_ref() == Some(&surface) {
+                     /* only menu coordinates are meaningful; shield coords
+-                     * (and unknown ones) are discarded */
+-                    state.pointer_x = surface_x;
+-                    state.pointer_y = surface_y;
++                     * (and unknown ones) are discarded.  Surface-local
++                     * coordinates are logical; the core hit-tests against a
++                     * layout in buffer pixels, so scale on the way in. */
++                    state.pointer_x = surface_x * state.scale as f64;
++                    state.pointer_y = surface_y * state.scale as f64;
+                     PointerFocus::Menu
+                 } else if state.shields.iter().any(|s| s.surface == surface) {
+                     PointerFocus::Shield
+@@ -417,9 +427,11 @@
+                         .get(probe.output_index)
+                         .map(|o| o.info.rect.origin())
+                         .unwrap_or_else(|| Point::new(0, 0));
++                    /* logical global position, scaled into the buffer-pixel
++                     * root space the core places the menu in */
+                     state.probe_answer = Some(Point::new(
+-                        origin.x + surface_x as i32,
+-                        origin.y + surface_y as i32,
++                        ((origin.x as f64 + surface_x) * state.scale as f64).round() as i32,
++                        ((origin.y as f64 + surface_y) * state.scale as f64).round() as i32,
+                     ));
+                     PointerFocus::None
+                 } else {
+@@ -456,11 +468,12 @@
+                 surface_x,
+                 surface_y,
+             } if focus == PointerFocus::Menu => {
+-                state.pointer_x = surface_x;
+-                state.pointer_y = surface_y;
++                /* logical surface coordinates → the core's buffer pixels */
++                state.pointer_x = surface_x * state.scale as f64;
++                state.pointer_y = surface_y * state.scale as f64;
+                 state.events.push_back(BackendEvent::Motion {
+                     time,
+-                    pos: Point::new(surface_x as i32, surface_y as i32),
++                    pos: Point::new(state.pointer_x as i32, state.pointer_y as i32),
+                     source: InputSource::Menu,
+                 });
+             }
+--- a/src/backend/wayland/mod.rs
++++ b/src/backend/wayland/mod.rs
+@@ -90,8 +90,25 @@
+             return Err("compositor has no wl_shm".to_string());
+         }
+ 
+-        /* xdg-output has now refined mode pixels into logical geometry. */
+-        state.monitors = state.outputs.iter().map(|o| o.info.clone()).collect();
++        /* xdg-output has now refined mode pixels into logical geometry, so
++         * every output's scale is known. The menu core works in buffer
++         * pixels throughout (that is what makes it sharp on a scaled
++         * output), and one coordinate system cannot hold two scales, so a
++         * single factor covers the whole root space: the largest, which
++         * leaves the menu over-sampled rather than blurry on the others. */
++        state.scale = state
++            .outputs
++            .iter()
++            .map(|o| o.scale())
++            .fold(1.0_f32, f32::max);
++        state.monitors = state
++            .outputs
++            .iter()
++            .map(|o| MonitorInfo {
++                rect: scale_rect(o.info.rect, state.scale),
++                name: o.info.name.clone(),
++            })
++            .collect();
+         state.finish_xdg_outputs();
+         state.finish_toplevel_snapshot();
+         connection
+@@ -150,6 +167,13 @@
+         let toplevel = xdg_surface.get_toplevel(&state.queue_handle, ());
+         toplevel.set_title(class_hint.to_string());
+         toplevel.set_app_id("instantmenu".to_string());
++        /* `--managed`: the window manager owns the geometry, but the buffer
++         * is still drawn in buffer pixels, so it needs the same viewport the
++         * layer-shell path uses to say what logical size it stands for. */
++        state.viewport = state
++            .viewporter
++            .as_ref()
++            .map(|viewporter| viewporter.get_viewport(surface, &state.queue_handle, ()));
+         surface.commit();
+         state.surface = Some(surface.clone());
+         state.xdg_surface = Some(xdg_surface);
+@@ -191,13 +215,21 @@
+             .outputs
+             .get(output_index)
+             .map(|o| o.info.rect)
+-            .unwrap_or(rect);
+-        place_layer(&layer_surface, rect, monitor);
++            .unwrap_or_else(|| unscale_rect(rect, state.scale));
++        place_layer(&layer_surface, unscale_rect(rect, state.scale), monitor);
+         layer_surface.set_keyboard_interactivity(if grab {
+             zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive
+         } else {
+             zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand
+         });
++        /* The viewport maps the buffer -- which is `rect` in buffer pixels --
++         * onto the logical size layer-shell was just given, so the
++         * compositor presents it at the output's own resolution instead of
++         * stretching a logical-sized buffer up to it. */
++        state.viewport = state
++            .viewporter
++            .as_ref()
++            .map(|viewporter| viewporter.get_viewport(surface, &state.queue_handle, ()));
+         surface.commit();
+         state.surface = Some(surface.clone());
+         state.layer_surface = Some(layer_surface);
+@@ -214,6 +246,47 @@
+     Rect::new(rect.x, rect.y, rect.w + 2 * border, rect.h + 2 * border)
+ }
+ 
++/* ───────────────── buffer pixels ⇄ logical pixels ──────────────────────
++ *
++ * The menu core is given a root space in buffer pixels, so its layout --
++ * and the canvas it paints -- is at the output's real resolution. Wayland
++ * itself speaks logical pixels in exactly two places: the geometry handed
++ * to layer-shell, and the pointer coordinates the compositor sends. These
++ * four helpers are that boundary, and nothing else in this backend needs to
++ * know a scale is in play.
++ */
++
++/// Logical → buffer, for a length.
++fn to_buffer(value: i32, scale: f32) -> i32 {
++    (value as f32 * scale).round() as i32
++}
++
++/// Buffer → logical, for a length.
++fn to_logical(value: i32, scale: f32) -> i32 {
++    (value as f32 / scale).round() as i32
++}
++
++/// Logical → buffer, for a rectangle.
++fn scale_rect(rect: Rect, scale: f32) -> Rect {
++    Rect::new(
++        to_buffer(rect.x, scale),
++        to_buffer(rect.y, scale),
++        to_buffer(rect.w, scale),
++        to_buffer(rect.h, scale),
++    )
++}
++
++/// Buffer → logical, for a rectangle. The size is floored to at least 1 so a
++/// rectangle never collapses to nothing on the way back down.
++fn unscale_rect(rect: Rect, scale: f32) -> Rect {
++    Rect::new(
++        to_logical(rect.x, scale),
++        to_logical(rect.y, scale),
++        to_logical(rect.w, scale).max(1),
++        to_logical(rect.h, scale).max(1),
++    )
++}
++
+ /// Express an absolute core rectangle as layer-shell state. Keeping the
+ /// anchor fixed makes move+resize an exact operation: both initial creation
+ /// and every streamed reflow update the same top/left margins and size.
+@@ -254,10 +327,18 @@
+         if min_x > max_x {
+             Size::new(0, 0)
+         } else {
+-            Size::new(max_x - min_x, max_y - min_y)
++            /* outputs carry logical geometry; the core wants buffer pixels */
++            Size::new(
++                to_buffer(max_x - min_x, self.state.scale),
++                to_buffer(max_y - min_y, self.state.scale),
++            )
+         }
+     }
+ 
++    fn scale_factor(&self) -> f32 {
++        self.state.scale
++    }
++
+     fn pointer_position(&mut self) -> Option<Point> {
+         if let Some(pos) = self.state.probe_answer {
+             return Some(pos);
+@@ -345,18 +426,33 @@
+         if !managed && self.state.bootstrap {
+             let full = bordered(rect, border_width);
+             let output_index = self.state.menu_output_index(full.origin());
++            let logical = unscale_rect(full, self.state.scale);
+             let monitor = self
+                 .state
+                 .outputs
+                 .get(output_index)
+                 .map(|output| output.info.rect)
+-                .unwrap_or(full);
++                .unwrap_or(logical);
+             let layer_surface = self
+                 .state
+                 .layer_surface
+                 .as_ref()
+                 .ok_or("Wayland bootstrap surface was lost")?;
+-            place_layer(layer_surface, full, monitor);
++            place_layer(layer_surface, logical, monitor);
++            /* This is the surface `acquire_keyboard` mapped to take the
++             * keyboard before the config was even read, now grown into the
++             * menu itself -- the ordinary path when the keyboard is grabbed,
++             * which is to say almost always. It needs the same viewport
++             * `create_layer` gives the surfaces it makes itself, or the
++             * buffer would be published as though it were logical. */
++            if self.state.viewport.is_none() {
++                if let (Some(viewporter), Some(surface)) =
++                    (&self.state.viewporter, &self.state.surface)
++                {
++                    self.state.viewport =
++                        Some(viewporter.get_viewport(surface, &self.state.queue_handle, ()));
++                }
++            }
+             self.state.bootstrap = false;
+             if let Some(surface) = &self.state.surface {
+                 surface.commit();
+@@ -535,14 +631,15 @@
+         let w = full.w.max(1);
+         let h = full.h.max(1);
+         let output_index = self.state.menu_output_index(full.origin());
++        let logical = unscale_rect(Rect::new(full.x, full.y, w, h), self.state.scale);
+         let monitor = self
+             .state
+             .outputs
+             .get(output_index)
+             .map(|o| o.info.rect)
+-            .unwrap_or(full);
++            .unwrap_or(logical);
+         if let Some(layer_surface) = &self.state.layer_surface {
+-            place_layer(layer_surface, Rect::new(full.x, full.y, w, h), monitor);
++            place_layer(layer_surface, logical, monitor);
+             if let Some(surface) = &self.state.surface {
+                 surface.commit();
+             }
+--- a/src/backend/wayland/shield.rs
++++ b/src/backend/wayland/shield.rs
+@@ -43,6 +43,16 @@
+     pub(super) fn create_shields(&mut self, menu_rect: Rect) {
+         self.destroy_shields();
+ 
++        /* Everything below is logical: the output rectangles the shields
++         * cover, and the hole punched for the menu. The caller's menu
++         * rectangle is in the core's buffer pixels, so bring it down first. */
++        let menu_rect = Rect::new(
++            (menu_rect.x as f32 / self.scale).round() as i32,
++            (menu_rect.y as f32 / self.scale).round() as i32,
++            (menu_rect.w as f32 / self.scale).round() as i32,
++            (menu_rect.h as f32 / self.scale).round() as i32,
++        );
++
+         let Some(compositor) = self.compositor.clone() else {
+             return;
+         };
+--- a/src/backend/wayland/state.rs
++++ b/src/backend/wayland/state.rs
+@@ -15,7 +15,7 @@
+     zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1,
+     zwp_primary_selection_offer_v1,
+ };
+-use wayland_protocols::wp::viewporter::client::wp_viewporter;
++use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
+ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+ use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1, zxdg_output_v1};
+ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
+@@ -35,8 +35,49 @@
+ pub(super) struct OutputEntry {
+     pub(super) proxy: wl_output::WlOutput,
+     pub(super) info: MonitorInfo,
++    /// `wl_output.mode` in physical pixels. `info.rect` starts out holding
++    /// these too, but xdg-output overwrites it with the logical geometry
++    /// placement needs, so the mode is kept here as well: the ratio between
++    /// the two is the only way to learn a *fractional* output scale without
++    /// `wp_fractional_scale_v1` (which this client does not bind).
++    pub(super) mode_px: (i32, i32),
++    /// `wl_output.scale`: the integer scale, rounded up by the compositor on
++    /// a fractionally scaled output (1.75 is advertised as 2). The fallback
++    /// when the logical size is not known.
++    pub(super) wl_scale: i32,
+ }
+ 
++impl OutputEntry {
++    /// How many buffer pixels this output wants per logical pixel.
++    ///
++    /// Preferring mode/logical over `wl_output.scale` is what makes the menu
++    /// land on whole physical pixels: on a 1920x1080 panel at scale 1.75 the
++    /// logical size is 1097x617, so this returns ~1.75 where `wl_scale`
++    /// would say 2 and leave the compositor to resample 2.0 down to 1.75.
++    /// The ratio is only trusted inside the range real outputs use; a
++    /// transformed (rotated) output, where width and height no longer
++    /// correspond, falls back to the integer scale.
++    pub(super) fn scale(&self) -> f32 {
++        let fallback = (self.wl_scale.max(1)) as f32;
++        let (mode_w, mode_h) = self.mode_px;
++        let (logical_w, logical_h) = (self.info.rect.w, self.info.rect.h);
++        if mode_w <= 0 || mode_h <= 0 || logical_w <= 0 || logical_h <= 0 {
++            return fallback;
++        }
++        let horizontal = mode_w as f32 / logical_w as f32;
++        let vertical = mode_h as f32 / logical_h as f32;
++        // A rotated output reports a mode whose axes are swapped relative to
++        // the logical size; the two ratios then disagree wildly.
++        if (horizontal - vertical).abs() > 0.1 {
++            return fallback;
++        }
++        if !(1.0..=8.0).contains(&horizontal) {
++            return fallback;
++        }
++        horizontal
++    }
++}
++
+ /// The focus-relevant snapshot of a foreign toplevel (`activated` marks the
+ /// window with keyboard focus; its entered outputs say which monitor that
+ /// window is on).
+@@ -98,8 +139,20 @@
+     /// which misplaces everything on scaled outputs)
+     pub(super) xdg_output_manager: Option<zxdg_output_manager_v1::ZxdgOutputManagerV1>,
+     pub(super) xdg_outputs: Vec<zxdg_output_v1::ZxdgOutputV1>,
+-    /// Optional zero-copy scaling for the temporary 1x1 pointer-probe buffers.
++    /// Optional zero-copy scaling for the temporary 1x1 pointer-probe buffers,
++    /// and for the menu surface itself (see `scale`).
+     pub(super) viewporter: Option<wp_viewporter::WpViewporter>,
++    /// Buffer pixels per logical pixel for the menu, taken from the outputs
++    /// (`OutputEntry::scale`). Everything the menu core measures, lays out and
++    /// draws is in buffer pixels; only layer-shell geometry and the pointer
++    /// coordinates the compositor sends are logical, and those are the two
++    /// places this is divided back out.
++    pub(super) scale: f32,
++    /// `wp_viewport` for the menu surface: it maps the buffer, whatever its
++    /// pixel size, onto the logical size layer-shell was asked for. Using the
++    /// viewport rather than `wl_surface.set_buffer_scale` is what allows a
++    /// fractional scale -- `set_buffer_scale` only takes integers.
++    pub(super) viewport: Option<wp_viewport::WpViewport>,
+     /// focused-window tracking for `focused_monitor`
+     pub(super) track_focused_monitor: bool,
+     pub(super) foreign_manager:
+@@ -246,6 +299,8 @@
+             xdg_output_manager: None,
+             xdg_outputs: Vec::new(),
+             viewporter: None,
++            scale: 1.0,
++            viewport: None,
+             track_focused_monitor,
+             foreign_manager: None,
+             toplevels: Vec::new(),
+@@ -301,9 +356,16 @@
+     /// The output all menu geometry should be placed against: the output the
+     /// surface actually entered when the compositor chose it for us, else
+     /// the monitor containing `pos`, else the first.
++    ///
++    /// `pos` comes from the core and so is in buffer pixels; the output
++    /// rectangles it is compared against are logical.
+     pub(super) fn menu_output_index(&self, pos: Point) -> usize {
+-        self.menu_output
+-            .unwrap_or_else(|| self.output_for_point(pos))
++        self.menu_output.unwrap_or_else(|| {
++            self.output_for_point(Point::new(
++                (pos.x as f32 / self.scale).round() as i32,
++                (pos.y as f32 / self.scale).round() as i32,
++            ))
++        })
+     }
+ 
+     /// Composite the canvas into a free SHM slot and commit it. Before the
+@@ -360,6 +422,17 @@
+         if let Some(surface) = &self.surface {
+             crate::trace::mark("wayland: draw attached");
+             surface.attach(Some(&buffer), 0, 0);
++            /* `width`/`height` are buffer pixels. Tell the compositor which
++             * logical size they stand for, or it would treat one buffer
++             * pixel as one logical pixel and scale the whole menu up to the
++             * output -- the soft, enlarged text this viewport exists to
++             * avoid. Re-sent with every frame because the menu resizes as
++             * items stream in. */
++            if let Some(viewport) = &self.viewport {
++                let logical_w = ((width as f32 / self.scale).round() as i32).max(1);
++                let logical_h = ((height as f32 / self.scale).round() as i32).max(1);
++                viewport.set_destination(logical_w, logical_h);
++            }
+             surface.damage_buffer(0, 0, width, height);
+             /* Register a frame callback so wait_frame() can block until this
+              * frame is actually presented — this paces animations to vsync
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -6,7 +6,7 @@
+ use instantmenu::appearance;
+ use instantmenu::backend;
+ use instantmenu::cli;
+-use instantmenu::config::{Config, LineHeight, MonitorChoice, SlideSettings};
++use instantmenu::config::{Config, LineHeight, MonitorChoice, SlideSettings, Width};
+ use instantmenu::enums::ExitStatus;
+ use instantmenu::menu::{self, Menu};
+ use instantmenu::render::Renderer;
+@@ -99,6 +99,18 @@
+     apply_appearance_values(&args, &mut cfg);
+     instantmenu::trace::mark("appearance loaded");
+ 
++    /* Everything measured from here on is in buffer pixels. On a scaled
++     * output that is more pixels than the compositor's logical geometry, and
++     * the backend maps the finished buffer back down (see
++     * `Backend::scale_factor`) -- which is what keeps the glyphs sharp
++     * instead of letting the compositor enlarge a logical-sized buffer.
++     *
++     * Only the lengths the user gave are converted here; the ones derived
++     * from the font (the line height, the cell padding) follow it on their
++     * own. The configuration is scaled rather than the font alone, or the
++     * menu would keep its logical size and simply hold bigger text. */
++    scale_config(&mut cfg, backend.scale_factor());
++
+     /* Read candidates before constructing the font database so only fallback
+      * fonts needed by the actual corpus have to be loaded. Streamed items
+      * resolve their fonts lazily per batch instead (renderer.add_fallbacks).
+@@ -457,6 +469,34 @@
+             command: s.command.clone(),
+             apply_initial: s.apply_initial,
+         });
++    }
++}
++
++/// Convert every user-given length in `cfg` from logical pixels to the
++/// buffer pixels the core lays out in. A scale of 1 (X11, and any unscaled
++/// output) leaves the configuration exactly as it was.
++///
++/// The fonts are scaled by appending `pixelsize=`: the parser takes the last
++/// size directive in a spec, so this overrides whatever the user wrote --
++/// `size=` in points included -- without having to rewrite their string.
++fn scale_config(cfg: &mut Config, scale: f32) {
++    if !(scale > 1.0) || !scale.is_finite() {
++        return;
++    }
++    let scaled = |value: i32| (value as f32 * scale).round() as i32;
++    for font in &mut cfg.fonts {
++        let pixel_size = instantmenu::render::parse_font_name(font).pixel_size;
++        let scaled_size = (pixel_size * scale).round().max(1.0);
++        font.push_str(&format!(":pixelsize={scaled_size}"));
++    }
++    cfg.border_width = scaled(cfg.border_width);
++    cfg.x_offset = scaled(cfg.x_offset);
++    cfg.y_offset = scaled(cfg.y_offset);
++    if let LineHeight::Pixels(pixels) = cfg.line_height {
++        cfg.line_height = LineHeight::Pixels(scaled(pixels));
++    }
++    if let Width::Fixed(pixels) = cfg.width {
++        cfg.width = Width::Fixed(scaled(pixels));
+     }
+ }
+ 

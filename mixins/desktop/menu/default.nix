@@ -25,6 +25,12 @@
 #                         and send one to the scratchpad
 #   sixos-layout          save which workspace every window is on   Super+S
 #                         under a name, and put it back later
+#   sixos-brightness      the backlight, as a slider you drag       Super+F2
+#   sixos-volume          the default sink's volume, the same way   Super+F3
+#   sixos-tint            how red the screen is, the same way       Super+F4
+#                         (all three are `instantmenu slide`; the
+#                         bare XF86 keys still step brightness and
+#                         volume without opening anything)
 #   sixos-session         lock, log out, suspend, reboot, power     Super+X
 #                         off (the last three through doas, in
 #                         `sixos-power-do`)
@@ -119,6 +125,10 @@ let
     "{heading yellow icon=codwindow} Windows"
     ''{icon=codwindow value=windows match="switch jump scratchpad hidden"} Jump to a window''
     ''{icon=codlayers value=layout match="workspace preset save restore"} Window layouts''
+    "{heading blue icon=fasun} Sliders"
+    ''{icon=fasun value=brightness match="screen backlight dim"} Brightness''
+    ''{icon=favolumeup value=volume match="sound audio sink loud"} Volume''
+    ''{icon=fathermometerhalf value=tint match="colour color temperature red night warm"} Tint''
     "{heading red icon=fapoweroff} System"
   ] ++ lib.optional laptop
     ''{icon=fabattery3 value=power-profile match="battery performance cpu"} Power profile''
@@ -724,6 +734,89 @@ let
   };
 
   ##########################################################################
+  # The sliders: brightness, volume, tint
+  ##########################################################################
+
+  # `instantmenu slide` draws a bar instead of a list: drag it, or use the
+  # arrow keys, and --command runs on every change so the screen or the
+  # speakers follow the bar live.  There is nothing to confirm -- Return and
+  # Escape both just close it -- and each one opens on the value that is
+  # already set, so opening a slider never changes anything by itself.
+  #
+  # The font and the colours come from dotfiles/instantmenu/config.toml,
+  # like every other utility here; slide mode reads the same file.
+
+  # The backlight.  `brightnessctl -m` is its machine-readable form:
+  # name,class,current,percent,max -- so field 4 is the percentage, with the
+  # % still attached.  The floor is 1 rather than 0 because a slider that
+  # can switch the screen off is a slider you cannot find your way back from
+  # (members of _video may write it -- ../default.nix).
+  sixos-brightness = p.writeShellApplication {
+    name = "sixos-brightness";
+    runtimeInputs = with p; [ brightnessctl gawk ] ++ [ instantmenu ];
+    text = ''
+      current=$(brightnessctl -m | awk -F, '{ gsub("%", "", $4); print $4 }')
+      instantmenu slide -p brightness --min 1 --max 100 --value "''${current:-50}" \
+        --command 'brightnessctl --quiet set {}%' >/dev/null || true
+    '';
+  };
+
+  # The default sink.  `-l 1.5` and the 150 ceiling are the same limit the
+  # XF86 volume keys use in ../session.nix, so the key and the slider cannot
+  # disagree about how loud is too loud.  `wpctl get-volume` prints
+  # "Volume: 0.65" (and " [MUTED]" after it, which is ignored here).
+  sixos-volume = p.writeShellApplication {
+    name = "sixos-volume";
+    runtimeInputs = with p; [ wireplumber gawk ] ++ [ instantmenu ];
+    text = ''
+      current=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{ printf "%d", $2 * 100 }')
+      instantmenu slide -p volume --min 0 --max 150 --value "''${current:-50}" \
+        --command 'wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ {}%' >/dev/null || true
+    '';
+  };
+
+  # How red the screen is, in kelvin: 6500 is neutral and lower is warmer.
+  #
+  # This one needs a program that stays running.  mango hands out gamma
+  # through wlr-gamma-control, and wlroots puts the original ramps back the
+  # moment the client that set them disconnects -- so the usual one-shot
+  # (`gammastep -O`) would set the colour and undo it on the way out.
+  # wl-gammarelay-rs is the shape that fits: it holds the ramps and takes
+  # new values over D-Bus, which also means dragging the slider retunes the
+  # running daemon instead of restarting anything, so there is no flicker.
+  #
+  # It is started here rather than with the session (../session.nix) so a
+  # machine whose tint is never touched never runs it; once started it stays,
+  # which is the point -- the colour has to outlive the slider.
+  #
+  # dbus-send rather than busctl: there is no systemd on this host.
+  sixos-tint = p.writeShellApplication {
+    name = "sixos-tint";
+    runtimeInputs = with p; [ wl-gammarelay-rs dbus gawk coreutils ] ++ [ instantmenu ];
+    text = ''
+      bus=(dbus-send --session --print-reply=literal --dest=rs.wl-gammarelay /)
+
+      # Start the daemon unless it is already on the bus, and wait for it to
+      # claim the name before asking it anything.
+      if ! "''${bus[@]}" org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1; then
+        wl-gammarelay-rs run >/dev/null 2>&1 &
+        for _ in $(seq 1 50); do
+          "''${bus[@]}" org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1 && break
+          sleep 0.1
+        done
+      fi
+
+      current=$("''${bus[@]}" org.freedesktop.DBus.Properties.Get \
+        string:rs.wl.gammarelay string:Temperature 2>/dev/null \
+        | awk '{ print $NF }')
+
+      instantmenu slide -p tint --min 1000 --max 6500 --value "''${current:-6500}" \
+        --command 'dbus-send --session --dest=rs.wl-gammarelay / org.freedesktop.DBus.Properties.Set string:rs.wl.gammarelay string:Temperature variant:uint16:{}' \
+        >/dev/null || true
+    '';
+  };
+
+  ##########################################################################
   # The session: locking, idling, and the three things that need root
   ##########################################################################
 
@@ -967,12 +1060,18 @@ let
     name = "sixos-menu";
     runtimeInputs = [
       instantmenu sixos-launcher sixos-run sixos-open sixos-clipboard
-      sixos-emoji sixos-windows sixos-layout sixos-session
+      sixos-emoji sixos-windows sixos-layout
+      sixos-brightness sixos-volume sixos-tint
+      sixos-session
     ]
     ++ lib.optional keepassxc sixos-pass
     ++ lib.optional laptop sixos-power-profile;
     text = ''
-      choice=$(instantmenu -l 14 -r -p 'sixos' < ${menu-items}) || exit 0
+      # 19 is the longest this list gets (every heading, and both of the
+      # optional entries); instantmenu draws only as many rows as there are
+      # items, so a host with fewer still gets a menu that fits them exactly
+      # rather than a padded one.
+      choice=$(instantmenu -l 19 -r -p 'sixos' < ${menu-items}) || exit 0
       case $choice in
         launcher)      exec sixos-launcher ;;
         run)           exec sixos-run ;;
@@ -982,6 +1081,9 @@ let
         kaomoji)       exec sixos-emoji kaomoji ;;
         windows)       exec sixos-windows ;;
         layout)        exec sixos-layout ;;
+        brightness)    exec sixos-brightness ;;
+        volume)        exec sixos-volume ;;
+        tint)          exec sixos-tint ;;
         session)       exec sixos-session ;;
       ${lib.optionalString keepassxc "  pass)          exec sixos-pass ;;"}
       ${lib.optionalString laptop "  power-profile) exec sixos-power-profile ;;"}
@@ -1003,6 +1105,9 @@ let
     sixos-emoji
     sixos-windows
     sixos-layout
+    sixos-brightness
+    sixos-volume
+    sixos-tint
     sixos-session
     sixos-lock
     sixos-power-do
@@ -1034,6 +1139,13 @@ let
     # windows: jump to one, or put a saved layout back
     bind=SUPER,w,spawn,sixos-windows
     bind=SUPER,s,spawn,sixos-layout
+
+    # the sliders.  Super+F2..F4 are free, and holding Super is what tells
+    # these apart from the bare XF86 keys above, which keep stepping
+    # brightness and volume without putting anything on the screen.
+    bind=SUPER,F2,spawn,sixos-brightness
+    bind=SUPER,F3,spawn,sixos-volume
+    bind=SUPER,F4,spawn,sixos-tint
 
     # the session
     bind=SUPER,x,spawn,sixos-session

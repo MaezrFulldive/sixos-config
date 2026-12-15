@@ -776,6 +776,9 @@ are the rest of it.
 | KeePassXC's window | `Super+Shift+K` | raises the KeePassXC that is already running as [the keyring](#the-keyring) (a second `keepassxc` raises the first rather than starting another). Also only with the [`apps`](#apps) mixin |
 | `sixos-windows` | `Super+W` | jump to a window, the ones hidden in the scratchpad included; hide the focused one, or toggle the scratchpad |
 | `sixos-layout` | `Super+S` | save which workspace every window is on under a name, and put it back later. `Alt+D` in the menu deletes one |
+| `sixos-brightness` | `Super+F2` | the backlight, as a bar you drag (`instantmenu slide`); it follows the bar live, and opens on the current value |
+| `sixos-volume` | `Super+F3` | the default sink's volume the same way, up to the same 150% the `XF86` keys allow |
+| `sixos-tint` | `Super+F4` | how red the screen is, in kelvin — 6500 is neutral, lower is warmer. Held by a `wl-gammarelay-rs` this starts on demand and leaves running, because wlroots puts the original gamma back the moment the program that set it exits |
 | `sixos-session` | `Super+X` | lock, log out, suspend, reboot, power off — the last three ask again first |
 | `sixos-lock` | `Super+Shift+X` | the screen locker (swaylock), in dotfiles/mango's colours |
 | `sixos-power-profile` | `Super+B` | performance / balanced / power saver, with the battery in the heading. Only with `menu-laptop` |
