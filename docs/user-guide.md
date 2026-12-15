@@ -56,28 +56,25 @@ login, qutebrowser, KeePassXC and Syncthing. Add names from
 The hosts already in the repository are the author's; end the list with
 `++ profiles.personal` only if you want the author's keys and colours too.
 
-Write this file before installing. The installer can make one for you, but
-the one it writes leaves out the `sound` mixin, so you would have no sound
-until you added it.
+The installer can also write this file for you from your answers. Writing it
+yourself is for choosing more than it asks about.
 
 ## 2. Install
 
-1. Write a [NixOS ISO](https://nixos.org/download/) to a USB stick, turn off
-   Secure Boot, boot from the stick and connect to the internet.
-2. In a terminal, with your GitHub name in place of `YOU`:
-
-```sh
-nix-shell -p git
-git clone https://github.com/MaezrFulldive/sixos-laptop.git
-git clone https://github.com/YOU/sixos-config.git
-cd sixos-laptop
-sudo ./scripts/install-on-live-usb
-```
-
-3. Answer `mylaptop` to the host name question, and **yes** to using the
-   existing host file.
+1. Download the installer image from
+   [sixos-laptop's releases](https://github.com/MaezrFulldive/sixos-laptop/releases)
+   and write it to a USB stick. Everything on the stick is erased, so check
+   its name with `lsblk` first:
+   `sudo dd if=sixos-installer-x86_64-linux.iso of=/dev/sdX bs=4M status=progress oflag=sync`
+2. Turn off Secure Boot and boot from the stick. The installer starts by
+   itself. It asks for your keyboard, and for a Wi-Fi network if there is no
+   cable.
+3. For the configuration, give your fork's address:
+   `https://github.com/YOU/sixos-config`. For the host name, answer
+   `mylaptop`, and **yes** to using the existing host file if you wrote one.
    - If it says the file lacks disk drivers, press Ctrl+C, add the names it
-     gives to `root-disk-modules`, and start again.
+     gives to `root-disk-modules` in `~/sixos-config/hosts/mylaptop.nix`, and
+     run `sixos-setup` again.
 4. Check the summary. **Typing `erase` is the point of no return**: nothing
    on the disk is changed before it.
 5. Choose your password and root's, wait, then `reboot` and remove the stick.
