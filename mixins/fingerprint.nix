@@ -71,8 +71,9 @@ let
 
   # ly and swaylock: the password first (as before); if it's empty or
   # wrong, the fingerprint.  (Submitting an empty one needs ly's
-  # allow_empty_password, which this mixin turns back on -- see below;
-  # swaylock already runs with --ignore-empty-password, mixins/desktop/menu.)
+  # allow_empty_password, which this mixin turns back on -- see below -- and
+  # swaylock *without* --ignore-empty-password, which sixos-lock leaves out on
+  # a host with this mixin, mixins/desktop/menu.)
   #
   # The rest of the stack is what mixins/base/pam-unix.nix writes, and the
   # two have to stay in step; read it for why pam_limits needs its `conf=`.
@@ -123,10 +124,10 @@ assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin ne
   extra-configuration-links."etc/pam.d/ly".__assign = pam-password-then-finger;
 
   # The screen locker (mixins/desktop/default.nix writes a password-only
-  # one; this replaces it, same as ly above).  sixos-lock already runs
-  # swaylock with --ignore-empty-password, so pressing Enter on an empty
-  # field reaches PAM and falls through to the fingerprint exactly as it
-  # does at ly.
+  # one; this replaces it, same as ly above).  sixos-lock leaves out
+  # --ignore-empty-password when this mixin is used, so pressing Enter on an
+  # empty field reaches PAM and falls through to the fingerprint exactly as
+  # it does at ly.
   extra-configuration-links."etc/pam.d/swaylock".__assign = pam-password-then-finger;
 
   # Let ly submit an empty password, which is what reaches the fingerprint

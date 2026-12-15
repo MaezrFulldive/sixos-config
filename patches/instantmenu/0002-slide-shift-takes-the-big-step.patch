@@ -1,0 +1,42 @@
+From: sixos-config <mixins/desktop/packages.nix>
+Subject: [PATCH] slide: Shift+Left/Right takes the big step
+
+In 5.2.4 the big step is only on Up/Down, and Shift does nothing.
+
+--- a/src/menu/slide.rs
++++ b/src/menu/slide.rs
+@@ -249,8 +249,9 @@
+ 
+     /* ── keyboard ───────────────────────────────────────────────────────── */
+ 
+-    /// The slide keymap: hjkl/arrows step, digits jump to ninths, Home/End
+-    /// hit the range ends, Return prints the value, Escape/q cancels.
++    /// The slide keymap: hjkl/arrows step (Shift with left/right takes the
++    /// big step, like up/down), digits jump to ninths, Home/End hit the range
++    /// ends, Return prints the value, Escape/q cancels.
+     pub(super) fn slide_key(&mut self, sym: u32, mods: Modifiers) -> Transition {
+         if mods.ctrl {
+             // only the universal quit gesture is bound under Ctrl
+@@ -272,10 +273,10 @@
+                 Transition::PrintAndExit(value.to_string())
+             }
+             s if s == ks::KEY_Left || s == ks::KEY_KP_Left || s == ks::KEY_h => {
+-                self.slide_edit(|s| s.bump(-s.step))
++                self.slide_edit(|s| s.bump(if mods.shift { -s.big_step } else { -s.step }))
+             }
+             s if s == ks::KEY_Right || s == ks::KEY_KP_Right || s == ks::KEY_l => {
+-                self.slide_edit(|s| s.bump(s.step))
++                self.slide_edit(|s| s.bump(if mods.shift { s.big_step } else { s.step }))
+             }
+             s if s == ks::KEY_Down || s == ks::KEY_KP_Down || s == ks::KEY_j => {
+                 self.slide_edit(|s| s.bump(-s.big_step))
+--- a/instantmenu.1
++++ b/instantmenu.1
+@@ -344,6 +344,7 @@
+   Alt+Space    cancel alt\-tab mode
+ SLIDE MODE (`slide`):
+   Left h       decrease by \-\-step        Right l    increase by \-\-step
++  S\-Left       decrease by \-\-big\-step    S\-Right    increase by \-\-big\-step
+   Down j       decrease by \-\-big\-step    Up k       increase by \-\-big\-step
+   plus/minus   change by 1               1..9, 0    jump to a ninth of the range
+   Home         minimum value             End        maximum value

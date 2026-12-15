@@ -64,6 +64,7 @@ let
     laptop = settings.menu-laptop or true;
     inherit idle;
     keepassxc = has-mixin "apps";
+    fingerprint = has-mixin "fingerprint";
     keepassxc-database = settings.menu-keepassxc-database or null;
   };
 

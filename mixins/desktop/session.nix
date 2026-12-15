@@ -413,6 +413,14 @@ let
     [Settings]
   '' + gtk-settings-common);
 
+  # xdg-desktop-portal-wlr, able to share a window with a browser; see the
+  # patch.
+  xdpw = p.xdg-desktop-portal-wlr.overrideAttrs (o: {
+    patches = (o.patches or [ ]) ++ [
+      ../../patches/xdg-desktop-portal-wlr/0001-restore-a-shared-window.patch
+    ];
+  });
+
   # Both of these backends find their config by searching, in order,
   # $XDG_CONFIG_HOME/<name>/{$XDG_CURRENT_DESKTOP,config} and then
   # SYSCONFDIR/xdg/<name>/{...}.  Their man pages call that second one
@@ -429,7 +437,7 @@ let
   # file, which outranks the one each backend ships the same way
   # xdg-config's mango-portals.conf outranks mango's own.
   #
-  # (`SystemdService=` is left out of both: there is no systemd here, and
+  # (`SystemdService=` is left out of them: there is no systemd here, and
   # `Exec=` is what D-Bus falls back to.)
   #
   # hiPrio rather than leaning on the order of `packages`: sw resolves a
@@ -437,6 +445,10 @@ let
   # on every build; it only goes quiet when one side outranks the other.
   # `p.lib.hiPrio`, not `p.hiPrio`: nixpkgs took it off pkgs itself and the
   # alias warns on every evaluation, which is the thing being avoided here.
+  #
+  # XDPW_PERSIST_MODE=transient: a program may reopen what you have just
+  # shared with it without asking again, until it exits -- without it xdpw
+  # refuses, and every browser asks twice (the patch on `xdpw` says why).
   portal-services = p.lib.hiPrio (p.linkFarm "sixos-portal-services" {
     "share/dbus-1/services/org.freedesktop.impl.portal.desktop.termfilechooser.service" =
       p.writeText "termfilechooser.service" ''
@@ -448,7 +460,16 @@ let
       p.writeText "wlr.service" ''
         [D-BUS Service]
         Name=org.freedesktop.impl.portal.desktop.wlr
-        Exec=${p.xdg-desktop-portal-wlr}/libexec/xdg-desktop-portal-wlr --config=${wlr-config}
+        Exec=${p.coreutils}/bin/env XDPW_PERSIST_MODE=transient ${xdpw}/libexec/xdg-desktop-portal-wlr --config=${wlr-config}
+      '';
+    # Only to set RUST_LOG: luminous looks for systemd's bus name every few
+    # seconds and warns that there is none, into ~/ly-session.log, for as
+    # long as you are logged in.
+    "share/dbus-1/services/org.freedesktop.impl.portal.desktop.luminous.service" =
+      p.writeText "luminous.service" ''
+        [D-BUS Service]
+        Name=org.freedesktop.impl.portal.desktop.luminous
+        Exec=${p.coreutils}/bin/env RUST_LOG=error ${p.xdg-desktop-portal-luminous}/libexec/xdg-desktop-portal-luminous
       '';
   });
 
@@ -601,22 +622,154 @@ let
     chooser_cmd=${sixos-await-mango} ${sixos-portal-choose}/bin/sixos-portal-choose
   '';
 
-  # What termfilechooser runs to ask you for a file.  It is upstream's own
-  # nnn wrapper -- which knows nnn's `-p` pick mode, and the `cd '...'`
-  # that nnn writes when it is asked for a directory -- with the two things
-  # it cannot assume on a machine with no /usr: the programs it calls, and a
-  # terminal to call them in (it falls back to kitty, which isn't here).
-  # bash is in that list for the `sh -c` the wrapper itself runs -- PATH is
-  # replaced here, not extended, so a shell has to be named too.
+  # What termfilechooser runs to ask you for a file, as
+  #
+  #   sixos-filechooser multiple directory save path out debug terminal...
+  #
+  # and what it picks goes into the file `out`, one path per line.  This
+  # replaces upstream's nnn-wrapper.sh, which can't be used here:
+  #
+  #  - the terminal to use comes from the *backend's* TERMCMD, as the last
+  #    arguments, and is kitty by default; setting TERMCMD in a wrapper, as
+  #    this once did, changes nothing;
+  #  - it "saves" by having you open a placeholder file in nnn, so a new name
+  #    can only be given by renaming that, and an existing file can't be
+  #    overwritten at all (the suggestion becomes old_1.txt);
+  #  - `path` arrives with every ' written as '\''', as if for a shell that
+  #    no longer runs it.
+  #
+  # And picking nothing has to be an error here: when the wrapper succeeds
+  # with an empty `out` the backend never answers, and the program waits
+  # for its dialog forever.
+  #
+  # through sixos-await-mango: this runs inside a portal backend, which may
+  # have been activated before the bus knew WAYLAND_DISPLAY, and foot needs
+  # it.  With the socket already there it costs one glob.
   sixos-filechooser = p.writeShellScript "sixos-filechooser" ''
-    export PATH=${lib.makeBinPath (with p; [ nnn foot bash coreutils gnused ])}
-    export TERMCMD=${lib.escapeShellArg "${p.foot}/bin/foot --title=termfilechooser"}
-    # through sixos-await-mango: this runs inside a portal backend, which may
-    # have been activated before the bus knew WAYLAND_DISPLAY, and foot needs
-    # it.  With the socket already there it costs one glob.
-    exec ${sixos-await-mango} \
-      ${p.xdg-desktop-portal-termfilechooser}/share/xdg-desktop-portal-termfilechooser/nnn-wrapper.sh "$@"
+    q="'\\'''"
+    path=''${4//"$q"/"'"}
+    rm -f -- "$5"
+    ${sixos-await-mango} ${p.foot}/bin/foot --title=termfilechooser \
+      ${sixos-filechooser-tui}/bin/sixos-filechooser-tui "$1" "$2" "$3" "$path" "$5"
+    [ -s "$5" ]
   '';
+
+  # The dialog itself, inside that terminal.  Opening is nnn's pick mode:
+  # Enter takes a file, or Space marks several; for a folder, go into it and
+  # quit.  Saving is a line to edit, already holding the suggested name.
+  #
+  # (Not writeShellApplication: its bash is built without readline, and the
+  # line to edit is readline's.  The check is the same one.)
+  sixos-filechooser-tui = p.writeTextFile {
+    name = "sixos-filechooser-tui";
+    executable = true;
+    destination = "/bin/sixos-filechooser-tui";
+    checkPhase = ''
+      ${p.shellcheck-minimal}/bin/shellcheck "$target"
+    '';
+    text = ''
+      #!${p.bashInteractive}/bin/bash
+      set -euo pipefail
+      export PATH=${lib.makeBinPath (with p; [ nnn bashInteractive coreutils ])}
+      directory=$2 save=$3 path=$4 out=$5
+
+      # Where nnn was when it quit: it writes  cd '/the/folder'  to
+      # $NNN_TMPFILE, with a ' in the name as '\'''.
+      folder_of() {
+        local s
+        s=$(cat "$1"; printf x); s=''${s%x}
+        case $s in
+          "cd '"*) s=''${s#"cd '"}; s=''${s%$'\n'}; s=''${s%"'"}
+                   printf '%s' "''${s//"'\\'''"/"'"}" ;;
+          *) printf '%s' "''${s%$'\n'}" ;;
+        esac
+      }
+
+      if [ "$save" != 1 ]; then
+        if [ "$directory" = 1 ]; then
+          NNN_TMPFILE=$out nnn -p "$out" "$path"
+          [ -s "$out" ] || exit 1
+          picked=$(folder_of "$out")
+          printf '%s\n' "$picked" > "$out"
+        else
+          nnn -p "$out" "$path"
+        fi
+        exit 0
+      fi
+
+      tmp=$(mktemp)
+      trap 'rm -f "$tmp"' EXIT
+      name=''${path##*/}
+      line=$path
+
+      # Tab completes the whole line as one path, spaces and all (readline's
+      # own completion would break it at the first space).
+      complete_path() {
+        local typed=$READLINE_LINE m common
+        # shellcheck disable=SC2088   # a typed ~, not one to expand
+        case $typed in "~/"*) typed=$HOME/''${typed#"~/"} ;; esac
+        local found=("$typed"*)
+        [ -e "''${found[0]}" ] || return 0
+        common=''${found[0]}
+        for m in "''${found[@]}"; do
+          while [ "''${m#"$common"}" = "$m" ]; do common=''${common%?}; done
+        done
+        if [ "''${#found[@]}" = 1 ] && [ -d "$common" ]; then common=$common/; fi
+        READLINE_LINE=$common READLINE_POINT=''${#common}
+      }
+      set -o emacs
+      bind -x '"\t": complete_path' 2>/dev/null
+      # Ctrl+O ends the line with a ^A, which no one types, to say "browse"
+      bind '"\C-o": "\C-e\C-v\C-a\C-m"' 2>/dev/null
+
+      browse() {    # a folder to start in; sets $line
+        : > "$tmp"
+        NNN_TMPFILE=$tmp nnn -p "$tmp" "$1" || true
+        [ -s "$tmp" ] || return 0
+        local picked
+        picked=$(folder_of "$tmp")
+        if [ -d "$picked" ]; then line=''${picked%/}/$name; else line=$picked; fi
+      }
+
+      while :; do
+        printf '\n  Enter: save    Tab: complete    Ctrl+O: browse    Ctrl+C: cancel\n\n'
+        IFS= read -e -r -p "Save as: " -i "$line" line || exit 1
+        ask_browse=
+        case $line in *$'\001') line=''${line%$'\001'}; ask_browse=1 ;; esac
+        # shellcheck disable=SC2088
+        case $line in
+          "") line=$path; continue ;;
+          "~/"*) line=$HOME/''${line#"~/"} ;;
+          /*) ;;
+          *) line=''${path%/*}/$line ;;
+        esac
+        folder=''${line%/*}/
+
+        if [ -n "$ask_browse" ] || [ -d "$line" ]; then
+          if [ -d "$line" ]; then folder=$line; else name=''${line##*/}; fi
+          while [ ! -d "$folder" ]; do folder=''${folder%/}; folder=''${folder%/*}/; done
+          browse "$folder"
+          continue
+        fi
+        name=''${line##*/}
+        if [ -z "$name" ] || [ ! -d "$folder" ]; then
+          read -r -n 1 -p "There is no folder $folder -- make it? [y/N] " yes; echo
+          if [ "$yes" = y ]; then mkdir -p -- "$folder" || true; fi
+          [ -n "$name" ] && [ -d "$folder" ] || continue
+        fi
+        if [ -e "$line" ]; then
+          read -r -n 1 -p "$name is already there -- replace it? [y/N] " yes; echo
+          [ "$yes" = y ] || continue
+        fi
+        if [ ! -w "$folder" ] && [ ! -w "$line" ]; then
+          echo "You can't write to $folder"
+          continue
+        fi
+        printf '%s\n' "$line" > "$out"
+        exit 0
+      done
+    '';
+  };
 
   # termfilechooser's own config.  `cmd` is an absolute path, so none of the
   # /usr/share directories it would otherwise search for a wrapper have to
@@ -630,6 +783,9 @@ let
     # ~/Downloads rather than wherever you were last
     open_mode=suggested
     save_mode=suggested
+    # no placeholder file with instructions in it at the suggested path:
+    # sixos-filechooser asks for the name itself
+    create_help_file=0
   '';
 
   # ly starts the session's `Exec=` command, which is changed from `mango` to
@@ -895,7 +1051,7 @@ in
   ] ++ (with p; [
     foot                    # terminal   (Alt+Return)
     mesa                    # GPU drivers
-    xdg-desktop-portal xdg-desktop-portal-wlr
+    xdg-desktop-portal xdpw
     xdg-desktop-portal-termfilechooser   # the FileChooser portal, answered by nnn
     xdg-desktop-portal-luminous          # Settings (light/dark), Access, RemoteDesktop
     nnn                     # the file manager, and the file picker (`sixos-filechooser`)
