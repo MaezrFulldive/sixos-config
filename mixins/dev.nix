@@ -11,8 +11,8 @@
 #                         makes compile_commands.json for clangd (`bear -- make`)
 #   gdb, lldb-dap         debuggers (Helix's :debug-start uses lldb-dap)
 #   claude                Claude Code -- which version is pinned in
-#                         pins.json, not taken from the NixOS release
-#                         (which freezes it); see lib/sources.nix
+#                         pins.json rather than taken from nixpkgs, which is
+#                         always some releases behind; see lib/sources.nix
 #   lazygit, python3, ruff, stylua, love   what dotfiles/helix's keys and
 #                         formatters run
 #

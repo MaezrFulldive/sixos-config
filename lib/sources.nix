@@ -28,9 +28,12 @@ let
     inherit (pins.nixpkgs-desktop) sha256;
   };
 
-  # Claude Code moves every few days, and a NixOS release branch freezes the
-  # version it was cut with (2.1.223, from August, in nixos-26.05), so
-  # nixpkgs-desktop is the wrong place to take it from.  nixpkgs' package
+  # Claude Code puts out a release every few days and nixpkgs is always some
+  # way behind it -- a release branch worst of all, frozen at whatever it was
+  # cut with (nixos-26.05 still carries 2.1.223, from August), but
+  # nixos-unstable lags too, by however long it takes each release to land and
+  # the channel to go green: 2.1.337 against upstream's 2.1.347 as this is
+  # written.  So the version comes from here either way.  nixpkgs' package
   # reads every download URL and hash out of a manifest.json it accepts as an
   # argument, and upstream publishes one per release, so pin that file here
   # and hand it over -- the overlay below.  `channel` is which release the
@@ -53,7 +56,11 @@ let
     # Programs that aren't free software are refused unless listed here.
     config.allowUnfreePredicate = p: builtins.elem (p.pname or (builtins.parseDrvName p.name).name) [
       "claude-code"   # mixins/dev.nix
-      "discord"       # mixins/apps.nix
+      # mixins/apps.nix.  Two names, not one: nixpkgs wraps Discord, and on
+      # nixos-unstable the predicate is asked about the unwrapped derivation
+      # by its own pname as well.
+      "discord"
+      "discord-unwrapped"
       # mixins/discord-phoenix.nix: Discord's own native client, downloaded
       # from Discord and patched; nix-discord-phoenix-patched marks it unfree
       "discord-phoenix"
