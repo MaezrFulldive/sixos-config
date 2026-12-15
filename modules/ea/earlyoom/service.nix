@@ -1,32 +1,21 @@
-# earlyoom: when RAM and swap are nearly full, kill the biggest process
-# instead of letting the whole machine freeze.  https://github.com/rfjakob/earlyoom
-#
-# An example of a service of our own (docs/services.md).  sixos finds it
-# because default.nix passes modules/ to sixos; the directory layout
-# (modules/<first two letters>/<name>/service.nix) is the same as sixos's
-# own by-name/.
-#
-# Turn it on in a mixin, or inline in hosts/<machine>.nix:
-#
-#   ({ host, ... }: {
-#     targets.earlyoom.__assign = host.services.earlyoom { };
-#   })
+# earlyoom: when memory runs out, kill the biggest program before the machine
+# freezes. Also the example of how to write a service. Turn it on inline in a
+# host file:
+#   ({ host, ... }: { targets.earlyoom.__assign = host.services.earlyoom { }; })
 
-# Arguments sixos fills in (like callPackage): the host's package set, the
-# service constructors, and the host's other targets.
+# given by sixos
 { pkgs
 , six
 , targets
 
-# Arguments you may set: host.services.earlyoom { min-free-percent = 10; }
+# given by you: host.services.earlyoom { min-free-percent = 10; }
 , package ? pkgs.earlyoom
 , min-free-percent ? 5   # act when both free RAM and free swap drop below this
 , extra-args ? [ ]
 }:
 
-# A longrun: s6 starts the program, restarts it if it dies, and sends its
-# output to /var/log/earlyoom/current.  The program must stay in the
-# foreground (no daemonizing), which earlyoom does by default.
+# A program that keeps running. s6 restarts it if it dies and writes its
+# output to /var/log/earlyoom/current. It must stay in the foreground.
 six.mkFunnel {
   run.argv = [
     "${package}/bin/earlyoom"
@@ -34,6 +23,6 @@ six.mkFunnel {
     "-s" (toString min-free-percent)
   ] ++ extra-args;
 
-  # start only after /proc is mounted (earlyoom reads /proc/meminfo)
+  # it reads /proc/meminfo
   passthru.after = [ targets.mounts.proc ];
 }

@@ -1,10 +1,6 @@
-# NetworkManager (`nmtui`, `nmcli`) for Wi-Fi and wired networks, DHCP and
-# /etc/resolv.conf.  It and wpa_supplicant talk over the D-Bus system bus.
-# (modules/ne/networkmanager, modules/wp/wpa-supplicant, modules/db/dbus-system)
-#
-# Settings (hosts/<name>.nix):
-#   networkmanager-settings   extra NetworkManager.conf settings,
-#                             e.g. { main.dns = "none"; }
+# Wi-Fi and wired networks: NetworkManager (`nmtui`), and the D-Bus system bus
+# it needs.
+# Setting: networkmanager-settings, e.g. { main.dns = "none"; }
 { settings, host, desktop-pkgs, ... }:
 
 let
@@ -16,7 +12,6 @@ in
     networkmanager wpa_supplicant desktop-pkgs.iw   # nmtui, nmcli, wpa_cli, iw
   ];
 
-  # D-Bus policies for the system bus (who may own and call which names)
   targets.dbus.__assign = host.services.dbus-system {
     packages = [ networkmanager wpa_supplicant ];
   };
@@ -31,7 +26,6 @@ in
   };
 }
 
-# sixos runs a local DNS cache by default; here NetworkManager writes the
-# DNS servers each network hands out to /etc/resolv.conf instead.
+# sixos's own DNS cache; we use each network's DNS servers
 { targets = t: builtins.removeAttrs t [ "dnscache" ]; }
 ]

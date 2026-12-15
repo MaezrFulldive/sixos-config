@@ -1,15 +1,7 @@
 # User guide
 
-For someone installing this for the first time: from an empty laptop to a
-desktop you can use and change. You don't need to know NixOS. The other
-[docs](README.md) go deeper; this page links to them where it matters.
-
-**What you get:** a Linux system built with Nix, like NixOS, but started and
-supervised by [s6](https://skarnet.org/software/s6/) instead of systemd
-([sixos](https://codeberg.org/amjoseph/sixos)). The desktop is the mango
-Wayland compositor, with ly as the login screen. The whole system is
-described by files in `/etc/sixos`, so you can read it, change it, and
-rebuild it on another machine.
+From an empty laptop to a desktop you can use and change. You don't need to
+know NixOS.
 
 ## Before you decide
 
@@ -52,7 +44,7 @@ save changes to it, so work in a fork.
 
 `profiles.laptop` is the desktop, sound, the on-screen keyboard, fingerprint
 login, qutebrowser, KeePassXC and Syncthing. Add names from
-[the list of mixins](mixins.md#the-mixins) for more, such as `dev`, `art` or `discord`.
+[the list of mixins](configuring.md#mixins) for more, such as `dev`, `art` or `discord`.
 The hosts already in the repository are the author's; end the list with
 `++ profiles.personal` only if you want the author's keys and colours too.
 
@@ -104,8 +96,8 @@ fprintd-enroll       # if you have a fingerprint reader
 ```
 
 After enrolling, log in or unlock with a finger: leave the password empty,
-press Enter, touch the reader. Not every reader is supported
-([which, and what to try](mixins-reference.md#fingerprint)).
+press Enter, touch the reader. Not every reader is supported: see
+`fingerprint-driver` in [the settings](configuring.md#settings).
 
 ## 4. Keys
 
@@ -152,6 +144,9 @@ These are the defaults. With `profiles.personal` many are different.
 | four fingers up | overview |
 | swipe in from the right or left edge of the screen | next or previous workspace |
 | swipe in from the bottom edge | overview |
+| hold the top-left corner, drag with another finger | move a window |
+| hold the top-left corner, tap two / three fingers | copy / paste |
+| tap the top-left corner | draw a shape to run a command (teach it first: `sixos-hexecute-learn`) |
 
 Opening and saving files happens in **nnn**, a file manager in a terminal:
 arrows to move, Enter to pick, `q` to quit. File dialogs in other programs
@@ -178,8 +173,7 @@ yourself; it asks for your password when it needs root.
 
 To try a program without installing it: `nix-shell -p cowsay`.
 
-Once a change works, save it in your fork. GitHub needs an SSH key for this
-([Keeping your changes](configuring.md#keeping-your-changes)):
+Once a change works, save it in your fork. GitHub needs an SSH key for this:
 
 ```sh
 cd /etc/sixos
@@ -233,7 +227,33 @@ monitorrule=name:^eDP-,scale:1.5
 
 Other settings, such as the keyboard, the timezone and when the screen
 locks, are in the host file
-([every setting](mixins-reference.md#every-setting)).
+([all of them](configuring.md#settings)).
+
+### Light or dark
+
+Change `color_scheme` to `"light"` or `"dark"` in
+`~/.config/xdg-desktop-portal-luminous/config.toml`. It applies as soon as you
+save.
+
+### Let programs save passwords
+
+KeePassXC keeps your passwords and those that programs save, such as
+Discord's login. Set it up once:
+
+1. `Super+Shift+K` opens it. Create a database in your home directory.
+2. In Database Settings, under Secret Service Integration, choose *Expose
+   entries under this group* and pick a group.
+
+It asks for your master password once, and locks together with the screen.
+
+### Change your password
+
+```sh
+HASH=$(mkpasswd -m sha512)
+doas sed -i "s|^me:[^:]*:|me:$HASH:|" /etc/shadow
+```
+
+Use your user name instead of `me`, or `root` for root's password.
 
 ## When something is wrong
 
@@ -245,8 +265,8 @@ locks, are in the host file
 | a service misbehaves | `doas s6-rc -a list` shows what runs; its log is `/var/log/NAME/current` |
 | restart a service | `doas s6-svc -r /run/service/NAME` |
 | a changed service still acts the old way | restart it: a rebuild doesn't |
-| you want to change your password | [Users and passwords](configuring.md#users-and-passwords): `passwd` is not how it works here |
-| you know the systemd command | [What systemd would have provided](services.md#what-systemd-would-have-provided) |
+| you want to change your password | [Change your password](#change-your-password): `passwd` doesn't work here |
+| you know the systemd command | [If you know NixOS](how-it-works.md#if-you-know-nixos) |
 
 When reporting a problem, include the laptop's model, the output of
 `git -C /etc/sixos log -1`, your host file, and the log of what failed. Read

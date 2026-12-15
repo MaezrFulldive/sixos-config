@@ -1,6 +1,4 @@
-# Enough to repair or reinstall the system from its own console, with no
-# second computer: editors, git, disks, a text browser.  (vim, less, wget
-# come with the base mixin; nmtui with network.)
+# enough to repair the machine from its own console
 { desktop-pkgs, ... }:
 
 {

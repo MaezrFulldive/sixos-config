@@ -1,19 +1,11 @@
-# `sixos-rebuild switch` and friends: build this machine's configuration
-# (hosts/<host>.nix in /etc/sixos, a clone of sixos-config) and switch to it
-# (docs/configuring.md).
-#
-# After a switch it re-runs the oneshots the new configuration marks with
-# `etc/redo-on-switch/<name>` (see the loop at the end).  s6-rc-update, which
-# `activate` runs, never re-runs a oneshot that is already up -- not even one
-# whose script changed -- so without this, work a oneshot does *outside* the
-# store (the dotfiles links, the links in /etc) silently waited for the next
-# boot: adding dotfiles/zsh to this repository put the files in the
-# generation and left ~/.config/zsh missing until a reboot.
+# The `sixos-rebuild` command. After a switch it also re-runs the one-time
+# services that make links in /etc and ~/.config. s6-rc won't re-run those
+# itself, so new dotfiles would wait for a reboot.
 { pkgs, desktop-pkgs, ... }:
 
 let
   git = "${desktop-pkgs.git}/bin/git";
-  # the system's own s6-rc, the one that matches the live database
+  # must match the running system's s6-rc
   s6-rc = "${pkgs.s6-rc}/bin/s6-rc";
 in
 desktop-pkgs.writeShellScriptBin "sixos-rebuild" ''

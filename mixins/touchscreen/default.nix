@@ -1,63 +1,24 @@
-# The touchscreen, on top of the `desktop` mixin: what turns a laptop with a
-# touch panel into one you can use with a finger alone.  Leave this mixin out
-# and the desktop is keyboard, touchpad and mouse only -- mango still accepts
-# touches, nothing starts to interpret them.
-#
-# What it adds, all of it started by mango's `exec-once=sixos-touch`:
-#
-#   an on-screen keyboard (wvkbd), hidden until a gesture asks for it
-#
-#   edge swipes (lisgd), on every touchscreen the machine has:
-#     in from the right   next workspace      in from the left   previous one
-#     in from the bottom  mango's overview
-#
-#   the top-left corner as a modifier key (sixos-corner, ./sixos-corner.c):
-#     tap it              Hexecute            hold it            Super, so a
-#     hold + two fingers  copy                                   second finger
-#     hold + three        paste                                  drags a window
-#
-#   Hexecute: draw a shape anywhere, it runs a command.  Teach it the shapes
-#   with `sixos-hexecute-learn` (once, per shape); they run `sixos-gesture
-#   keyboard | overview | workspace-left | workspace-right | resize |
-#   volume-up | volume-down | mute`, which is also what the swipes call.
-#
-# and, in /etc/mango/touchscreen.conf (which the desktop mixin's
-# /etc/mango/sixos.conf `source=`s when a host has this mixin),
-# `touch_enable_mouse_emulation`, which everything above needs and mango has
-# off by default: with it, a tap counts as a click in programs that have no
-# touch support of their own.
-#
-# The four-finger touchpad gestures are not here: they are mango's own
-# `gesturebind` lines, in the desktop mixin, and want no touchscreen.
-#
-# Settings (hosts/<name>.nix):
-#   touchscreen-keyboard     the on-screen keyboard's size and font, which
-#                            depend on the screen it is drawn on.  Anything
-#                            left out stays wvkbd's own default: a keyboard
-#                            the full width of the screen.
-#                              { side-margin = 165;        # px left empty
-#                                height = 240;             # px, landscape
-#                                font = "Iosevka 18"; }
-#                            hosts/slave1.nix has the arithmetic for a
-#                            1920x1080 panel at mango's 1.75 scale.
-#   touchscreen-corner-size  how many pixels square the top-left corner key
-#                            is (default 44, about a fingertip)
+# Using the machine with your fingers: an on-screen keyboard, swipes from the
+# edges, the top-left corner as a Super key, and Hexecute, where you draw a
+# shape to run a command (teach it with `sixos-hexecute-learn`).
+# docs/user-guide.md lists the gestures. Does nothing on a machine without a
+# touchscreen.
+# Settings:
+#   touchscreen-keyboard     { side-margin = 165; height = 240; font = "Iosevka 18"; }
+#                            (default: the full width of the screen)
+#   touchscreen-corner-size  in pixels (default 44)
 { lib, name, settings, desktop-pkgs, has-mixin, ... }:
 
 let
   p = desktop-pkgs;
   pk = import ./packages.nix { inherit lib p; };   # wvkbd, hexecute, sixos-corner
 
-  # `mmsg`, to tell mango what a gesture means.  The compositor itself is the
-  # desktop mixin's (mixins/desktop/packages.nix); this is the same
-  # derivation, so nothing is built twice.
   inherit (import ../desktop/packages.nix { inherit lib p; }) mangowc;
 
   kbd-defaults = { side-margin = null; height = null; font = null; };
   kbd = kbd-defaults // (settings.touchscreen-keyboard or { });
   kbd-unknown = lib.subtractLists (lib.attrNames kbd-defaults) (lib.attrNames kbd);
 
-  # only the settings the host actually gave; the rest are wvkbd's defaults
   kbd-args = lib.concatStringsSep " " (
     lib.optional (kbd.side-margin != null) "--side-margin ${toString kbd.side-margin}"
     ++ lib.optional (kbd.height != null) "-L ${toString kbd.height}"
@@ -65,17 +26,9 @@ let
 
   corner-size = toString (settings.touchscreen-corner-size or 44);
 
-  # What a gesture does.  Hexecute runs its commands with `sh -c`, and lisgd
-  # cuts its command at the first comma, so both call this: it is also the
-  # name to teach Hexecute (`hexecute --learn "sixos-gesture keyboard"`, or
-  # sixos-hexecute-learn).
-  #
-  # The flock keeps a second Hexecute from opening over the first.  It needs
-  # -o (close the lock's fd before exec): Hexecute starts what a shape asks
-  # for and exits, but that program inherits the fd, and a flock lives on the
-  # open file, not the process.  Without -o, drawing the shape for a terminal
-  # left the lock held for as long as the terminal stayed open, and every
-  # later swipe from the top did nothing at all.
+  # What each gesture does. The lock stops a second Hexecute from opening over
+  # the first. Its -o matters: without it, a program started from Hexecute
+  # would hold the lock until it's closed.
   sixos-gesture = p.writeShellApplication {
     name = "sixos-gesture";
     runtimeInputs = with p; [ procps util-linux wireplumber ] ++ [ pk.hexecute mangowc ];
@@ -95,19 +48,11 @@ let
     '';
   };
 
-  # Started by mango (exec-once, so it has mango's environment): the
-  # on-screen keyboard (hidden; `sixos-gesture keyboard` shows and hides it),
-  # sixos-corner for the top-left corner, and, for each touchscreen, lisgd
-  # with the edge swipes:
-  #   in from the right   next workspace      in from the left   previous
-  #   in from the bottom  overview
-  # A touchscreen is an input device that is "direct" (a screen, not a pad),
-  # reports multitouch positions, and isn't a pen.  Nothing is started if the
-  # machine has none, so this mixin costs a host without a touch panel only
-  # the programs in its `sw`.
+  # Started by mango. Finds the touchscreens (a screen, not a pad, not a pen)
+  # and starts the keyboard, the corner key and the swipes.
   sixos-touch = p.writeShellApplication {
     name = "sixos-touch";
-    # wl-clipboard and wtype are what sixos-corner's copy and paste run
+    # for the corner key's copy and paste
     runtimeInputs = with p; [ lisgd procps coreutils wl-clipboard wtype ]
       ++ [ pk.wvkbd pk.sixos-corner sixos-gesture ];
     text = ''
@@ -169,10 +114,7 @@ let
     '';
   };
 
-  # Teach Hexecute the shapes for sixos-gesture's commands: it opens once per
-  # command; draw its shape three times.  They are saved in
-  # ~/.config/hexecute/gestures.json (a file of yours: copy it into
-  # dotfiles/ of sixos-config to keep it with the rest).
+  # asks you to draw each shape three times; saved in ~/.config/hexecute
   sixos-hexecute-learn = p.writeShellApplication {
     name = "sixos-hexecute-learn";
     runtimeInputs = [ pk.hexecute sixos-gesture ];
@@ -188,10 +130,6 @@ let
     '';
   };
 
-  # /etc/mango/touchscreen.conf.  mixins/desktop puts a `source=` line for
-  # this file at the end of /etc/mango/sixos.conf when the host has this
-  # mixin, and your own ~/.config/mango/config.conf reaches it through the
-  # same chain, so there is nothing to add by hand.
   touchscreen-conf = p.writeText "mango-touchscreen.conf" ''
     # Added by sixos-config (mixins/touchscreen), through the `source=` line
     # in /etc/mango/sixos.conf.

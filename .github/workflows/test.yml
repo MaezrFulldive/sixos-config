@@ -1,9 +1,7 @@
 name: Test
 
-# Every host in hosts/ must build, and sixos-laptop's VM test installs a test
-# machine made of these mixins with its installer, boots it in QEMU and
-# checks it (sixos-laptop's tests/default.nix).  Runs on every push and pull
-# request, so any change to a host, a mixin, a service or the pins is tested.
+# Builds every host, then installs and boots a test machine in a VM
+# (sixos-laptop's tests).
 on:
   push:
     branches: [main]

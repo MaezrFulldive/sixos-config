@@ -1,38 +1,8 @@
-# Zsh as the login shell.  Function only: the shell itself, and the three
-# files that make a zsh on this system behave like a shell at all.  My own
-# prompt and Helix's keybindings are taste and live elsewhere --
-# dotfiles/zsh/.zshrc and mixins/personal.nix
-# (docs/mixins.md#function-and-taste).
-#
-# zsh reads nothing of bash's: no /etc/profile, no ~/.bashrc.  Its own global
-# files are put in /etc here, each a link into /run/current-system (the
-# zsh-etc target below), so they follow every switch:
-#
-#   /etc/zshenv     every zsh reads it, first of all: it sets ZDOTDIR to
-#                   ~/.config/zsh, so a host with the dotfiles mixin finds
-#                   dotfiles/zsh/.zshrc there.  Nothing else -- a script, or
-#                   a shell inside `nix-shell`, must not have its PATH
-#                   rewritten under it.
-#                   (nixpkgs' zsh has its own compiled-in zshenv, in the
-#                   store, whose job is to source this one.)
-#   /etc/zprofile   a *login* shell reads it, and it sources /etc/profile:
-#                   PATH, XDG_DATA_DIRS, the certificates, NIX_PATH, LANG.
-#                   Without it a zsh login on the console would have no PATH
-#                   at all.  (A desktop login gets its environment from
-#                   mango-session instead, mixins/desktop/session.nix.)
-#   /etc/zshrc      every *interactive* zsh reads it, before ~/.config/zsh's:
-#                   completion and a history file.  Not taste -- a shell
-#                   with no completion and no history is a worse shell, not
-#                   a plainer one -- and a $ZDOTDIR/.zshrc overrides any of
-#                   it.
-#
-# Root keeps busybox ash from sixos and bash from the base mixin: a broken
-# ~/.config/zsh must never be able to lock you out of a root shell.
-#
-# Settings (hosts/<name>.nix):
-#   zsh-login-shell   whether zsh is your login shell (default true).  With
-#                     false it is only installed, and `zsh` starts it; your
-#                     login shell stays bash.
+# zsh as your login shell, with completion and history. zsh doesn't read
+# bash's files, so it gets its own three in /etc: zshenv (where your config
+# is), zprofile (reads /etc/profile) and zshrc. Root keeps bash, so a broken
+# zsh config can't lock you out.
+# Setting: zsh-login-shell (default true)
 { lib, settings, host, pkgs, desktop-pkgs, ... }:
 
 let
@@ -43,10 +13,7 @@ let
 
   bb = "${pkgs.busybox}/bin";
 
-  # The files a user's own zsh writes.  Never next to $ZDOTDIR/.zshrc:
-  # that is a link into the generation (read-only) or, with
-  # `dotfiles-live`, into the clone at /etc/sixos -- where a dump file
-  # would turn up in `git status`.
+  # not next to .zshrc, which is read-only or in the git clone
   cache = "\${XDG_CACHE_HOME:-$HOME/.cache}/zsh";
   data = "\${XDG_DATA_HOME:-$HOME/.local/share}/zsh";
 in
@@ -72,13 +39,7 @@ in
       [ -r /etc/profile ] && emulate sh -c 'source /etc/profile'
     '';
 
-    # What any zsh wants, whoever's zsh it is: completion, and a history
-    # that survives the terminal closing.  Both write under $HOME, never
-    # next to $ZDOTDIR/.zshrc (read-only, in the store).  A user's own
-    # .zshrc is read after this and can change all of it.
-    # `sixos-rebuild switch` runs the zsh-etc oneshot again, so adding a
-    # file here (zshrc was added after zshenv and zprofile) reaches /etc
-    # without a reboot (mixins/base/sixos-rebuild.nix).
+    # run zsh-etc again after a switch (base/sixos-rebuild.nix)
     "etc/redo-on-switch/zsh-etc".__assign =
       p.writeText "redo-zsh-etc" "the zsh-etc target makes links in /etc; re-run it on every switch\n";
 
@@ -116,12 +77,6 @@ in
     '';
   };
 
-  # /etc/zshenv -> /run/current-system/etc/zsh/zshenv, and the same for
-  # zprofile and zshrc: zsh looks for them under /etc and nowhere else (its
-  # compiled-in zshenv, in the store, sources /etc/zshenv).  Like the base
-  # mixin's etc-ssl, the links themselves never change -- they point into
-  # /run/current-system, so what they hold follows every switch -- and a real
-  # file at any of those paths is left alone.
   targets.zsh-etc.__assign = host.six.mkOneshot {
     up = pkgs.writeScript "zsh-etc-up" ''
       #!${pkgs.runtimeShell}
@@ -141,9 +96,6 @@ in
 
 }
 
-# Your login shell, the one /etc/passwd names.  The base mixin set it to
-# bash and this mixin comes after it, so this replaces it; with
-# `zsh-login-shell = false` nothing is written here and base's bash stands.
 (lib.optionalAttrs login-shell {
   users.${username}.shell.__assign = "${p.zsh}/bin/zsh";
 })

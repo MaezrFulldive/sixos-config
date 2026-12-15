@@ -1,18 +1,7 @@
-# NetworkManager: Wi-Fi and wired networks, DHCP and /etc/resolv.conf.
-# Use it with `nmtui` or `nmcli`.  Connections are files in
-# /etc/NetworkManager/system-connections/ (they survive updates), and extra
-# settings can go in /etc/NetworkManager/conf.d/*.conf without a rebuild.
-#
-# Differences from a systemd distribution:
-#   - no polkit: `auth-polkit = false` lets every local user change the
-#     network (like a desktop session on NixOS, without a password prompt).
-#     Set it to "root-only" to require doas.
-#   - no udevd: NetworkManager uses libudev-zero (via LD_LIBRARY_PATH), which
-#     reads devices straight from /sys and mdevd's uevents.  libudev-zero
-#     only lists devices that have a /dev node, so network interfaces (which
-#     have none) are added to its list here; without that, NetworkManager
-#     sees every interface as "unmanaged".  (A few seconds' compile.)
-#   - no dispatcher scripts, no VPN plugins
+# NetworkManager. Connections are in /etc/NetworkManager/system-connections.
+# Any local user may change the network; set `auth-polkit` to "root-only" to
+# change that. There's no udevd, so it uses libudev-zero, changed here to also
+# list network cards. No VPN plugins.
 { lib, pkgs, six, targets
 , package ? desktop-pkgs.networkmanager
 , libudev-zero ? desktop-pkgs.libudev-zero.overrideAttrs (old: {

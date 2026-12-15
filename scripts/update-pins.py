@@ -21,11 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PINS = os.path.join(ROOT, "pins.json")
 README = os.path.join(ROOT, "README.md")
 
-# The repositories that follow a branch rather than a release: our own two,
-# the two Discord Phoenix ones (nix-discord-phoenix-patched follows Discord's
-# own builds, hourly), and zsh-helix-mode, which has no releases to pin to.
-# The value is how the README's table names it.  Adding one here is all it takes for the weekly
-# update to follow it too.
+# repositories followed by branch, and their names in the README's table
 OWN_REPOS = {
     "thinkpadx280-fprintd": "fingerprint driver (mixins/fingerprint.nix)",
     "septabee-nix": "Septabee (mixins/art/default.nix)",
@@ -180,10 +176,7 @@ def main():
         d["rev"] = rev
         d["sha256"] = prefetch_tarball(f"{d['url']}/archive/{rev}.tar.gz")
 
-    # Claude Code, whose version a nixpkgs release branch freezes (2.1.223 in
-    # nixos-26.05): it comes from the manifest.json pinned here instead, so
-    # following upstream's own release channel is what updates it
-    # (lib/sources.nix).
+    # from Claude's own releases; nixpkgs lags behind
     c = pins["claude-code"]
     version = claude_code_release(c["url"], c["channel"])
     if version != c["version"]:
@@ -191,10 +184,6 @@ def main():
         c["version"] = version
         c["sha256"] = prefetch_file(f"{c['url']}/{version}/{c['manifest']}")
 
-    # the repositories that follow a branch.  septabee-nix updates itself
-    # every few hours (it follows upstream's Septabee builds), so following
-    # its main branch is how a new Septabee reaches a machine; the same goes
-    # for nix-discord-phoenix-patched and Discord Phoenix, hourly.
     for key in OWN_REPOS:
         r = pins[key]
         rev = branch_head(r["url"], r["branch"])

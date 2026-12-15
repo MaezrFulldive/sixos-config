@@ -1,4 +1,4 @@
-# The generic default: what every machine gets, laptop or server.
+# every machine
 { mixins, ... }:
 
 with mixins; [

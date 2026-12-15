@@ -1,23 +1,6 @@
-# The mango session and the programs mango's defaults are made for, used
-# by ./default.nix.
-#
-# What is set up, and where:
-#   - mango-session (below) runs the session: environment, a D-Bus session
-#     bus, sound (PipeWire), an ssh-agent, `session-commands`, then mango
-#   - /etc/mango/config.conf is mango's default config plus one line,
-#     `source=/etc/mango/sixos.conf`, which adds the clipboard, screenshot and
-#     media keys (sixos-conf below), one more `source=` line for
-#     /etc/mango/menu.conf (the menu's keys, mixins/desktop/menu), and, on a
-#     host with the touchscreen mixin, one for /etc/mango/touchscreen.conf.
-#     Keep that line if you copy the config to ~/.config/mango/, and all of
-#     this keeps working and updating.
-#   - portals (screen sharing, screenshots, file pickers) and mako
-#     (notifications; `notify-send hi`, `makoctl dismiss`) start on demand
-#     over D-Bus; the files that say which portal does what are in
-#     sw/etc/xdg (XDG_CONFIG_DIRS)
-#   - the keyring is KeePassXC, on a host that has it (the `apps` mixin):
-#     it owns org.freedesktop.secrets, so a program that stores a password
-#     stores it in your database (`secrets` below)
+# What happens between logging in and using the desktop. ly runs
+# `mango-session` (near the end of this file), which starts a session bus,
+# sound, an ssh-agent and the keyring, and then mango.
 { lib
 , desktop-pkgs
 , ca-file            # the https certificates
@@ -38,25 +21,19 @@ let
   dbus = p.dbus;
   sw = "/run/current-system/sw";
 
-  # what opens links: Helium if it's installed, else Firefox, else qutebrowser
+  # the default browser: Helium, else Firefox, else qutebrowser
   browser =
     if helium then { command = "helium"; desktop-file = "helium.desktop"; }
     else if firefox then { command = "firefox"; desktop-file = "firefox.desktop"; }
     else if qutebrowser then { command = "qutebrowser"; desktop-file = "org.qutebrowser.qutebrowser.desktop"; }
     else null;
 
-  # Where the session bus listens.  dbus-run-session used to pick a random
-  # name in /tmp, which only a process that inherited
-  # DBUS_SESSION_BUS_ADDRESS could find; $XDG_RUNTIME_DIR/bus is the path
-  # GLib, sd-bus and `busctl --user` fall back to when that variable is
-  # unset, so a program started outside the session -- from tty2, over ssh,
-  # or inside a bubblewrap sandbox -- reaches the same bus.  /run/user/<uid>
-  # is 0700 and is emptied at boot; /tmp is neither.
+  # A fixed path, the one programs try when DBUS_SESSION_BUS_ADDRESS isn't
+  # set. So a program started from tty2 or inside a sandbox finds the same
+  # bus.
   session-bus = "/run/user/${uid}/bus";
 
-  # Set before the session bus starts, so everything it starts on demand
-  # (portals, the keyring) gets the same environment.  (ly sets PATH from its
-  # own config and doesn't read /etc/profile.)
+  # Set before the session bus starts, so what the bus starts gets it too.
   session-env = {
     XDG_DATA_DIRS = "${sw}/share";          # .desktop files, icons, D-Bus services
     XDG_CONFIG_DIRS = "${sw}/etc/xdg";      # portal choices, default applications
@@ -72,34 +49,21 @@ let
     SSH_AUTH_SOCK = ssh-auth-sock;          # the session's ssh-agent (below)
     DBUS_SESSION_BUS_ADDRESS = "unix:path=${session-bus}";
 
-    # Every toolkit's "open a file" dialog goes through the portal, which is
-    # to say through nnn (`portals` below).  Without these each toolkit draws
-    # its own: GTK its file chooser, Qt its own, and the portal would only
-    # ever be used by sandboxed programs.
-    #
-    # GTK_USE_PORTAL also covers Chromium and Electron -- Discord, Helium --
-    # because they ask GTK for the dialog rather than talking to the portal
-    # themselves, so telling GTK to use the portal is what moves them too.
+    # Send every "open a file" dialog through the portal, and so to nnn.
+    # Chromium and Electron follow the GTK one.
     GTK_USE_PORTAL = "1";
-    # Qt's portal platform theme (qtbase ships libqxdgdesktopportal.so): the
-    # file dialog, and the light/dark preference from the Settings portal.
+    # the same, for Qt
     QT_QPA_PLATFORMTHEME = "xdgdesktopportal";
-    # There is no at-spi accessibility bus here, and every GTK program says so
-    # on startup ("Unable to acquire the address of the accessibility bus ...
-    # GTK_A11Y should be set to 'none'"), which is GTK telling us to set this.
-    # Take it out again if you ever add at-spi2-core and want a screen reader.
+    # There is no accessibility bus, and GTK complains unless told so. Remove
+    # this if you add at-spi2-core for a screen reader.
     GTK_A11Y = "none";
   } // locale-env // lib.optionalAttrs (browser != null) {
     BROWSER = browser.command;
   };
 
-  # PipeWire, then (once its socket exists) the session manager and the
-  # PulseAudio server; all three stop when the session ends.
-  #
-  # PipeWire finds the sound cards in the udev database the sound mixin
-  # writes (mixins/sound.nix), and only the real libudev reads that, so
-  # keep libudev-zero out of the way: mango's wrapper puts it first for
-  # everything *it* starts, which would leave the session silent.
+  # Sound. PipeWire needs the real libudev to see the cards
+  # (mixins/sound.nix), so this must not inherit the libudev-zero that mango's
+  # wrapper sets.
   sixos-audio = p.writeShellScript "sixos-audio" ''
     unset LD_LIBRARY_PATH
     trap 'kill $(jobs -p) 2>/dev/null' EXIT TERM INT
@@ -113,12 +77,7 @@ let
     wait
   '';
 
-  # One ssh-agent for the whole session, on a socket whose path never
-  # changes, so every terminal, editor and git finds the same one -- no
-  # `eval "$(ssh-agent -s)"` in each shell, each one leaving another agent
-  # behind, and no SSH_AUTH_SOCK to pass around by hand.  It is started when
-  # you log in and killed when mango exits.  (/run/user/<uid> is made by the
-  # run-user target in ./default.nix.)
+  # One ssh-agent for the whole session, always on the same socket.
   ssh-auth-sock = "/run/user/${uid}/ssh-agent";
 
   sixos-ssh-agent = p.writeShellScript "sixos-ssh-agent" ''
@@ -143,25 +102,10 @@ let
     wait $agent
   '';
 
-  # Programs that draw a window cannot be started next to mango, only after
-  # it: mango-session runs them before it (so that it can stop them again
-  # when mango exits, which mango's own `exec-once=` lines are never
-  # stopped), and at that point there is no Wayland socket yet and no
-  # WAYLAND_DISPLAY -- a toolkit finds no display and the program exits at
-  # once.  So each of them is started through this: it waits for the socket
-  # mango creates, names it in WAYLAND_DISPLAY, and only then execs the
-  # program.  (`wayland-0.lock` matches the same glob and is not a socket.)
-  # It also tells the session bus what WAYLAND_DISPLAY is, which matters more
-  # than it looks: a program D-Bus *activates* inherits the bus's activation
-  # environment, not the session's, and mango's own
-  # `dbus-update-activation-environment` line cannot run before mango is up.
-  # A portal backend activated in that window -- and at login something always
-  # is -- gets no WAYLAND_DISPLAY, so every terminal or menu it goes on to
-  # start has no display to open and dies, which is what the file dialog and
-  # the screen-share chooser silently failing looked like.  Only
-  # WAYLAND_DISPLAY is pushed, the one value just worked out here: anything
-  # else risks overwriting a good value with an empty one from whatever
-  # environment this happens to be running in.
+  # Starts a program that needs a window. The session starts these before
+  # mango, so this waits for mango's Wayland socket first. It also tells the
+  # session bus about WAYLAND_DISPLAY: portals are started by the bus, and
+  # without it their dialogs silently fail to open.
   sixos-await-mango = p.writeShellScript "sixos-await-mango" ''
     for _ in $(seq 150); do
       for sock in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do
@@ -177,112 +121,41 @@ let
     echo "sixos-await-mango: no Wayland socket after 15 s, not starting: $*" >&2
   '';
 
-  ############################################################################
-  # The keyring: KeePassXC
-  ############################################################################
-  #
-  # gnome-keyring used to own org.freedesktop.secrets, which is the bus name
-  # a program asks for when it wants to store a password (Discord's login
-  # token, NetworkManager's Wi-Fi keys, a browser's saved passwords).  On a
-  # host with the `apps` mixin KeePassXC owns it instead, so those passwords
-  # go into the same database as the ones you type yourself -- and travel
-  # with it, through Syncthing, to every machine.
-  #
-  # Three things are needed, and the first two are here:
-  #
-  #   1. FdoSecrets/Enabled in keepassxc.ini.  It is off by default; without
-  #      it KeePassXC never claims the name (./secrets, below).
-  #   2. KeePassXC running.  It registers the name itself rather than being
-  #      started on demand, so the session starts it -- and the .service file
-  #      below is the fallback for when it isn't running, e.g. the first
-  #      login after a `switch` that left it out.
-  #   3. A group in the database marked as exposed, in Database Settings ->
-  #      Secret Service Integration.  That lives inside the .kdbx, so no
-  #      configuration here can do it: it is done once, in the GUI
-  #      (docs/configuring.md).
-  #
-  # Until 3 is done the bus name is there and every request is answered with
-  # "no collection", which is what a program with nowhere to store a password
-  # sees -- the same as no keyring at all, not an error.
+  # KeePassXC is the keyring: programs that store a password (Discord,
+  # browsers) store it in your own database. One step can't be done from here.
+  # You have to expose a group in the database, once, in KeePassXC
+  # (docs/configuring.md). Until then, programs act as if there were no
+  # keyring.
 
-  # The keys this depends on.  KeePassXC writes keepassxc.ini itself, whenever
-  # any setting changes, so it cannot be a read-only link from the generation
-  # like the dotfiles mixin's files; `sixos-secrets` edits it instead, adding
-  # a key to the section it belongs to (or a new section at the end) and
-  # copying every other line through unchanged.
-  #
-  # Set at every login, not just when absent.  KeePassXC turns this one off
-  # *itself* and writes that to the file: when registering
-  # org.freedesktop.secrets fails -- a second KeePassXC starting while one
-  # already holds the name, which a stale single-instance lock in /tmp is
-  # enough to cause -- `FdoSecrets::settings()->setEnabled(false)` is what it
-  # does about it.  Nothing says so out loud, and from then on programs
-  # silently have nowhere to put a password.  Since this is the one setting
-  # the whole keyring rests on, the session puts it back rather than leaving
-  # the machine quietly without a keyring.  (The GUI toggle still works for
-  # as long as the session lasts.)
+  # Set at every login. KeePassXC rewrites its own config, so it can't be a
+  # read-only link. And it turns this key off by itself when it fails to claim
+  # the bus name, without saying so.
   keepassxc-enforced = {
     "FdoSecrets/Enabled" = "true";
   };
 
-  # Set once, when absent, and yours to change afterwards: these are
-  # preferences, and none of them can break the keyring.
+  # Set once, if missing. Yours to change after that.
   keepassxc-defaults = {
-    # Closing the window would otherwise quit KeePassXC and take the Secret
-    # Service with it.  With no tray icon (there is no StatusNotifierWatcher
-    # under mango) KeePassXC minimises the window instead of hiding it, so it
-    # cannot become unreachable.
+    # closing the window would quit KeePassXC, and the keyring with it
     "GUI/MinimizeOnClose" = "true";
-    # ... and logging in should not open a password manager in your face.
     "GUI/MinimizeOnStartup" = "true";
-    # The SSH agent: an entry that carries a private key is offered to the
-    # session's ssh-agent (SSH_AUTH_SOCK, set above) instead of the key
-    # sitting unencrypted in ~/.ssh.  Off by default, and harmless on: it
-    # does nothing until an entry actually has a key attached.
+    # offer keys stored in the database to the ssh-agent
     "SSHAgent/Enabled" = "true";
-    # Browser integration, the keepassxc-proxy end of it.  Also off by
-    # default and harmless on: nothing happens until the extension is
-    # installed on the other side (docs/configuring.md).
+    # does nothing until you install the browser extension
     "Browser/Enabled" = "true";
 
-    # Don't ask again for every program, every time it starts.  KeePassXC's
-    # default is to put up an "allow this program to read these entries?"
-    # dialog per request, and its Remember button remembers only for the
-    # lifetime of that D-Bus connection -- so a program that is restarted
-    # asks again, for ever.  Discord asking on every single launch is that
-    # dialog.  With this off, a program that can reach the Secret Service may
-    # read the entries in the exposed group, which is what putting them in a
-    # group marked "exposed" said in the first place.
-    #
-    # FdoSecrets/ShowNotification stays on (its default), deliberately: with
-    # no dialog, mako saying "Discord read <entry>" is what is left to notice
-    # by.  FdoSecrets/ConfirmDeleteItem stays on too -- deleting is not
-    # reading.
+    # Don't ask at every start of every program. You get a notification when
+    # one reads an entry instead.
     "FdoSecrets/ConfirmAccessItem" = "false";
 
-    # ... and don't re-lock the database out from under it.  KeePassXC locks
-    # after 15 minutes idle by default, and every lock means the next program
-    # that wants a password puts a master-password prompt on the screen.
-    # What replaces it is the screen lock: `sixos-lock` runs `keepassxc
-    # --lock` (mixins/desktop/menu), so the database is unlocked exactly
-    # while the session is, and locked by the same key -- and by the same
-    # `menu-idle` timeout -- that locks everything else.
-    #
-    # Security/LockDatabaseScreenLock, KeePassXC's own version of that, is no
-    # use here: it listens for org.freedesktop.ScreenSaver on the session bus
-    # and swaylock sends no such signal (there is no screensaver service and
-    # no logind), so it would never once fire.
+    # The screen lock locks the database (sixos-lock), so it doesn't also need
+    # a timer of its own. KeePassXC's "lock with the screen" option doesn't
+    # work here: it waits for a signal that swaylock never sends.
     "Security/LockDatabaseIdle" = "false";
   };
 
-  # Copies an ini through with `sect`/`key` set to `val`.  A key that isn't
-  # there is added after its section's last `key=value` (not after a comment
-  # or blank line trailing it), and a section that isn't there is added at the
-  # end.  A key that *is* there is rewritten only with `-v force=1`; without
-  # it the existing line is kept, whatever its value.  Every other line of the
-  # input is printed exactly as it came in, so none of KeePassXC's own
-  # settings -- including the KeeShare keys, which are long quoted XML -- can
-  # be mangled by this.
+  # Sets `key` in section `sect` of an ini file and leaves every other line
+  # alone. An existing key is only replaced with `-v force=1`.
   set-setting = p.writeText "sixos-set-setting.awk" ''
     {
       line[NR] = $0
@@ -310,7 +183,6 @@ let
     }
   '';
 
-  # One `awk | mv` per setting, for ./sixos-secrets below
   apply-settings = force: settings: lib.concatStrings (lib.mapAttrsToList (name: value: ''
     awk -v sect=${lib.escapeShellArg (builtins.head (lib.splitString "/" name))} \
         -v key=${lib.escapeShellArg (builtins.elemAt (lib.splitString "/" name) 1)} \
@@ -321,8 +193,8 @@ let
 
   sixos-secrets = p.writeShellApplication {
     name = "sixos-secrets";
-    # p.keepassxc, not `with p; [ keepassxc ... ]`: the argument of that name
-    # is this mixin's "the host has KeePassXC" and would shadow the package.
+    # p.keepassxc, because plain `keepassxc` is this file's true/false
+    # argument
     runtimeInputs = [ p.keepassxc ] ++ (with p; [ gawk coreutils ]);
     text = ''
       ini="''${XDG_CONFIG_HOME:-$HOME/.config}/keepassxc/keepassxc.ini"
@@ -334,12 +206,7 @@ let
     '';
   };
 
-  # What D-Bus starts when something asks for org.freedesktop.secrets and
-  # KeePassXC is not running.  It takes the place of gnome-keyring's file of
-  # the same name, which is gone with the package.  (Starting a window this
-  # way works because mango's `dbus-update-activation-environment` line has
-  # given the bus WAYLAND_DISPLAY; a program that asks for a secret before
-  # that waits for the unlock instead of failing.)
+  # Starts KeePassXC if a program wants a password while it isn't running.
   secrets-service = p.linkFarm "sixos-secrets-service" {
     "share/dbus-1/services/org.freedesktop.secrets.service" =
       p.writeText "org.freedesktop.secrets.service" ''
@@ -349,41 +216,15 @@ let
       '';
   };
 
-  ############################################################################
-  # The portals
-  ############################################################################
-  #
-  # xdg-desktop-portal is the front end; a *backend* implements each
-  # interface, and ./portals.conf below says which one does what.  Only two
-  # backends are installed:
-  #
-  #   wlr              Screenshot and ScreenCast (screen sharing)
-  #   termfilechooser  FileChooser -- the "open a file" and "save as" dialog
-  #                    that a GTK4, Electron or Flatpak program asks the
-  #                    portal for, answered here by nnn in a foot window
-  #
-  # There is no xdg-desktop-portal-gtk, so the interfaces only it provided are
-  # gone with it.  The one that is missed outside a sandbox is **Settings**,
-  # which is how a program asks for the system's light/dark preference:
-  # without it Chromium, Electron and GTK4 programs use their own default
-  # instead of following one setting.  AppChooser (the "Open with ..." dialog
-  # that appears when no program is registered for a type), Print, Email,
-  # Account, Wallpaper, Lockdown and Access only ever mattered to sandboxed
-  # programs, and there are none here.  Putting them back is one package and
-  # one line: add `xdg-desktop-portal-gtk` below and `default=gtk` in
-  # ./portals.conf.
-  #
-  # Notification needs no backend: a program here is not sandboxed and talks
-  # to mako over org.freedesktop.Notifications directly.
+  # Portals: how programs ask for a file, a screenshot or a shared screen. wlr
+  # does screenshots and sharing, termfilechooser opens files with nnn, and
+  # luminous answers "light or dark?". There is no GTK backend, so "Open
+  # with..." dialogs and printing from sandboxed programs don't work. To get
+  # them, add xdg-desktop-portal-gtk below and `default=gtk` in
+  # mango-portals.conf.
 
-  # The GTK settings both GTK3 and GTK4 read, from sw/etc/xdg through
-  # XDG_CONFIG_DIRS and from /etc/xdg (the `xdg-etc` target in ./default.nix)
-  # for a program the session did not start.  ~/.config/gtk-3.0/settings.ini
-  # wins over both, which is where a change of your own belongs.
-  # GTK3 and GTK4 do not take the same keys, and GTK warns on stderr about
-  # every key it does not know ("Unknown key gtk-... in .../settings.ini"), so
-  # they get a file each rather than one shared file with the union in it.
-  # What they have in common is here.
+  # GTK 3 and 4 each warn about the other's settings, so each gets its own
+  # file. Your ~/.config/gtk-3.0/settings.ini wins over these.
   gtk-settings-common = ''
     gtk-theme-name=Adwaita
     gtk-icon-theme-name=Adwaita
@@ -414,42 +255,17 @@ let
     [Settings]
   '' + gtk-settings-common);
 
-  # xdg-desktop-portal-wlr, able to share a window with a browser; see the
-  # patch.
+  # patched so that a browser can share a single window
   xdpw = p.xdg-desktop-portal-wlr.overrideAttrs (o: {
     patches = (o.patches or [ ]) ++ [
       ../../patches/xdg-desktop-portal-wlr/0001-restore-a-shared-window.patch
     ];
   });
 
-  # Both of these backends find their config by searching, in order,
-  # $XDG_CONFIG_HOME/<name>/{$XDG_CURRENT_DESKTOP,config} and then
-  # SYSCONFDIR/xdg/<name>/{...}.  Their man pages call that second one
-  # /etc/xdg, which is true of a /usr install and **not** of this one: meson
-  # compiles `-DSYSCONFDIR="<prefix>/etc"` in, so each one only ever looks
-  # inside its own store path -- where nothing but its shipped default can
-  # be.  Left alone, termfilechooser therefore runs its built-in default of
-  # `yazi-wrapper.sh` under `kitty`, neither of which is installed, and the
-  # file dialog dies with "could not execute ... exit code -127", which a
-  # program sees as AccessDenied and shows as nothing happening at all.
-  #
-  # So the config is named on the command line instead -- both accept
-  # `--config=<file>` -- in our own copy of each backend's D-Bus service
-  # file, which outranks the one each backend ships the same way
-  # xdg-config's mango-portals.conf outranks mango's own.
-  #
-  # (`SystemdService=` is left out of them: there is no systemd here, and
-  # `Exec=` is what D-Bus falls back to.)
-  #
-  # hiPrio rather than leaning on the order of `packages`: sw resolves a
-  # same-path collision in favour of the earlier package *and warns about it*
-  # on every build; it only goes quiet when one side outranks the other.
-  # `p.lib.hiPrio`, not `p.hiPrio`: nixpkgs took it off pkgs itself and the
-  # alias warns on every evaluation, which is the thing being avoided here.
-  #
-  # XDPW_PERSIST_MODE=transient: a program may reopen what you have just
-  # shared with it without asking again, until it exits -- without it xdpw
-  # refuses, and every browser asks twice (the patch on `xdpw` says why).
+  # In nixpkgs' builds, these backends look for a system-wide config only
+  # inside their own store path. So we name the file on the command line, in
+  # our own copies of their D-Bus service files. hiPrio makes ours win over
+  # theirs. XDPW_PERSIST_MODE stops browsers from asking twice for one share.
   portal-services = p.lib.hiPrio (p.linkFarm "sixos-portal-services" {
     "share/dbus-1/services/org.freedesktop.impl.portal.desktop.termfilechooser.service" =
       p.writeText "termfilechooser.service" ''
@@ -463,9 +279,7 @@ let
         Name=org.freedesktop.impl.portal.desktop.wlr
         Exec=${p.coreutils}/bin/env XDPW_PERSIST_MODE=transient ${xdpw}/libexec/xdg-desktop-portal-wlr --config=${wlr-config}
       '';
-    # Only to set RUST_LOG: luminous looks for systemd's bus name every few
-    # seconds and warns that there is none, into ~/ly-session.log, for as
-    # long as you are logged in.
+    # RUST_LOG: it warns about a missing systemd every few seconds
     "share/dbus-1/services/org.freedesktop.impl.portal.desktop.luminous.service" =
       p.writeText "luminous.service" ''
         [D-BUS Service]
@@ -474,17 +288,10 @@ let
       '';
   });
 
-  # luminous answers the Settings portal, which is how a program asks whether
-  # to be light or dark.  It reads one file and only one -- a hardcoded
-  # $HOME/.config/xdg-desktop-portal-luminous/config.toml, not XDG_CONFIG_HOME
-  # and not /etc -- and reloads it as it changes, so the session writes it
-  # once, if it isn't there, and leaves it yours to edit afterwards.
-  #
-  # `color_scheme` must be exactly "dark", "light" or "default": luminous
-  # matches it with an `unreachable!()` arm and anything else panics the
-  # portal, taking the light/dark answer down with it.  (`contrast` and
-  # `reduced_motion` fall back safely, so those are only worth setting if you
-  # want them.)
+  # Light or dark, for every program that asks. luminous only reads this file
+  # from ~/.config, so the session puts it there once and then it's yours.
+  # `color_scheme` must be "dark", "light" or "default"; anything else crashes
+  # it.
   luminous-config = p.writeText "luminous-config.toml" ''
     # xdg-desktop-portal-luminous: what programs are told to look like.
     # Edit and save -- it is re-read at once, no rebuild and no restart.
@@ -492,21 +299,9 @@ let
     color_scheme = "dark"
   '';
 
-  # What xdg-desktop-portal-wlr asks when a program wants to share a screen.
-  #
-  # It is a `dmenu` chooser: xdpw writes one line per shareable source on
-  # stdin -- `Monitor: <name> <description>` for each screen, `Window:
-  # <title> (<identifier>)` for each open window -- and reads back the one
-  # line that was chosen.  Anything that is not one of those lines counts as
-  # "the user said no", so this prints a line through untouched or nothing
-  # at all.
-  #
-  # A window cannot be picked by clicking it: there is no protocol for
-  # "which toplevel is under the pointer", only the list of them
-  # (ext-foreign-toplevel-list-v1).  So the list goes through instantmenu,
-  # like every other list on this machine -- and a *screen*, which can be
-  # clicked, is the first entry: slurp names the output under the click, and
-  # that name is matched back to the line xdpw gave us.
+  # The "what do you want to share?" menu. xdpw sends one line per screen and
+  # window and expects one of those lines back; anything else means no. You
+  # can pick from the list or click a screen or window.
   sixos-portal-choose = p.writeShellApplication {
     name = "sixos-portal-choose";
     runtimeInputs = [ pk.instantmenu pk.mangowc ] ++ (with p; [ slurp jq gnugrep coreutils ]);
@@ -610,42 +405,18 @@ let
     '';
   };
 
-  # Left at `chooser_type=default` xdpw looks for a picker among slurp,
-  # wmenu, wofi, rofi, bemenu, mew and fuzzel on $PATH and, finding none,
-  # screencasts an arbitrary output without asking -- which is why screen
-  # sharing on a wlroots desktop is so often reported as "picks the wrong
-  # screen" or "silently does nothing".  Ours is named outright, by path.
-  #
-  # ~/.config/xdg-desktop-portal-wlr/config still wins over this.
+  # Without a chooser named here, xdpw shares some screen without asking.
   wlr-config = p.writeText "xdg-desktop-portal-wlr.conf" ''
     [screencast]
     chooser_type=dmenu
     chooser_cmd=${sixos-await-mango} ${sixos-portal-choose}/bin/sixos-portal-choose
   '';
 
-  # What termfilechooser runs to ask you for a file, as
-  #
+  # The file dialog, called by termfilechooser as
   #   sixos-filechooser multiple directory save path out debug terminal...
-  #
-  # and what it picks goes into the file `out`, one path per line.  This
-  # replaces upstream's nnn-wrapper.sh, which can't be used here:
-  #
-  #  - the terminal to use comes from the *backend's* TERMCMD, as the last
-  #    arguments, and is kitty by default; setting TERMCMD in a wrapper, as
-  #    this once did, changes nothing;
-  #  - it "saves" by having you open a placeholder file in nnn, so a new name
-  #    can only be given by renaming that, and an existing file can't be
-  #    overwritten at all (the suggestion becomes old_1.txt);
-  #  - `path` arrives with every ' written as '\''', as if for a shell that
-  #    no longer runs it.
-  #
-  # And picking nothing has to be an error here: when the wrapper succeeds
-  # with an empty `out` the backend never answers, and the program waits
-  # for its dialog forever.
-  #
-  # through sixos-await-mango: this runs inside a portal backend, which may
-  # have been activated before the bus knew WAYLAND_DISPLAY, and foot needs
-  # it.  With the socket already there it costs one glob.
+  # The chosen paths go into `out`, one per line. Upstream's nnn wrapper wants
+  # kitty and can't overwrite a file. Choosing nothing must count as failure,
+  # or the program waits for its dialog forever.
   sixos-filechooser = p.writeShellScript "sixos-filechooser" ''
     q="'\\'''"
     path=''${4//"$q"/"'"}
@@ -655,12 +426,9 @@ let
     [ -s "$5" ]
   '';
 
-  # The dialog itself, inside that terminal.  Opening is nnn's pick mode:
-  # Enter takes a file, or Space marks several; for a folder, go into it and
-  # quit.  Saving is a line to edit, already holding the suggested name.
-  #
-  # (Not writeShellApplication: its bash is built without readline, and the
-  # line to edit is readline's.  The check is the same one.)
+  # The dialog itself. To open, you pick in nnn. To save, you edit a line that
+  # already has the suggested name. (writeShellApplication's bash can't do
+  # line editing, so this does its shellcheck by hand.)
   sixos-filechooser-tui = p.writeTextFile {
     name = "sixos-filechooser-tui";
     executable = true;
@@ -772,10 +540,6 @@ let
     '';
   };
 
-  # termfilechooser's own config.  `cmd` is an absolute path, so none of the
-  # /usr/share directories it would otherwise search for a wrapper have to
-  # exist.  Which file this is comes from `portal-services` below, not from
-  # any directory the backend searches.
   filechooser-config = p.writeText "xdg-desktop-portal-termfilechooser.conf" ''
     [filechooser]
     cmd=${sixos-filechooser}
@@ -789,10 +553,7 @@ let
     create_help_file=0
   '';
 
-  # ly starts the session's `Exec=` command, which is changed from `mango` to
-  # `mango-session`.  There is no systemd/logind to provide a session bus or
-  # user services, so this does it: everything started here runs as you and
-  # is stopped when mango exits.
+  # The session itself. Everything it starts runs as you and stops with mango.
   mango-session = p.writeShellScript "mango-session" ''
     ${lib.concatStrings (lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}\n") session-env)}
 
@@ -851,13 +612,9 @@ let
     exit $status
   '';
 
-  # sixos has no udevd (it uses mdevd), and nixpkgs' libinput/wlroots are
-  # linked against systemd's libudev, which only reports devices that udevd
-  # has processed, so mango would find no keyboard or mouse.  libudev-zero is
-  # a drop-in libudev for exactly this situation (mdevd runs with `-O 4` to
-  # rebroadcast hotplug events for it).  LD_LIBRARY_PATH overrides the
-  # libraries' RUNPATH, so no rebuild is needed; programs started from mango
-  # inherit it.
+  # nixpkgs' libinput asks systemd's libudev for keyboards and mice, and
+  # without udevd that finds none. libudev-zero is a replacement that works
+  # with mdevd.
   mango = p.symlinkJoin {
     name = "mango-with-libudev-zero";
     paths = [ pk.mangowc ];
@@ -874,8 +631,7 @@ let
     '';
   };
 
-  # Print: freeze the screen, select an area, annotate it in satty (saved to
-  # ~/Pictures/Screenshots, Ctrl+C copies)
+  # freeze the screen, select an area, annotate it in satty
   sixos-screenshot = p.writeShellApplication {
     name = "sixos-screenshot";
     runtimeInputs = with p; [ grim slurp wayfreeze satty wl-clipboard coreutils procps ];
@@ -948,9 +704,7 @@ let
     source=/etc/mango/touchscreen.conf
   '');
 
-  # mango's own default config, with the two places that name rofi pointed
-  # at the menu we have instead (its `source=` line at the end could only
-  # add a second Alt+Space, and mango would then run both), and our line.
+  # mango's default config, using our menu instead of rofi, plus our line
   mango-config = p.runCommand "mango-config.conf" { } ''
     sed -e 's|^bind=Alt,space,spawn,rofi -show drun$|bind=Alt,space,spawn,sixos-launcher|' \
         -e 's|layer_name:rofi$|layer_name:instantmenu|' \
@@ -959,25 +713,11 @@ let
     printf '\n# clipboard, screenshots, media keys, the menu (sixos-config: mixins/desktop)\nsource=/etc/mango/sixos.conf\n' >> $out
   '';
 
-  # sw/etc/xdg: which portal implements what, and default applications
   xdg-config = p.linkFarm "sixos-xdg-config" ({
-    # These two are here to be read and edited, not to be found: neither
-    # backend would ever look in this directory (see `portal-services`
-    # above -- each is told its config file on the command line instead).
-    # Copy one to ~/.config/<name>/config and that copy wins, since that
-    # *is* a directory they search.
+    # Only here to be copied to ~/.config and edited (see portal-services).
     "etc/xdg/xdg-desktop-portal-wlr/config" = wlr-config;
     "etc/xdg/xdg-desktop-portal-termfilechooser/config" = filechooser-config;
 
-    # Which backend implements what (`portals` above).  `default=none` rather
-    # than a catch-all backend: every interface either has a backend named
-    # here or has none, so nothing is answered by a backend that happens to
-    # claim this desktop in its .portal file's `UseIn=`.
-    #
-    # There is no line for org.freedesktop.impl.portal.Secret either: that
-    # backend was gnome-keyring's, and only a sandboxed program asks for it --
-    # a program outside a sandbox talks to org.freedesktop.secrets directly,
-    # which is KeePassXC (`secrets` above).
     "etc/xdg/xdg-desktop-portal/mango-portals.conf" = p.writeText "mango-portals.conf" ''
       [preferred]
       default=none
@@ -990,27 +730,10 @@ let
       org.freedesktop.impl.portal.Inhibit=none
     '';
 
-    # GTK does not ask the portal what a theme *is*, only (since 3.24.39)
-    # whether to be dark -- so the theme, the icons, the cursor and the UI
-    # font are set here, and the light/dark preference comes from the
-    # Settings portal (luminous) on top.  Both halves are needed: without
-    # this file a GTK program falls back to Adwaita at its default size with
-    # whatever icon theme it finds first, which is what "the GTK theme is
-    # broken" looks like.
-    #
-    # gtk-application-prefer-dark-theme is Adwaita's own dark variant, built
-    # into GTK -- no theme package to install - and it is what an older GTK3
-    # program that ignores the portal reads instead.
     "etc/xdg/gtk-3.0/settings.ini" = gtk3-settings;
-    # GTK4 reads the same keys from its own directory (and takes the colour
-    # scheme from the portal; gtk-theme-name it ignores, it has libadwaita).
     "etc/xdg/gtk-4.0/settings.ini" = gtk4-settings;
 
-    # nnn as the file manager, for everything that opens a folder.  nnn's own
-    # nnn.desktop says `Terminal=true`, which the menu honours (it puts
-    # $TERMINAL in front) but `xdg-open` does not -- it has no Terminal
-    # handling at all and would run nnn with no terminal, which just fails.
-    # So the entry that `inode/directory` points at names foot itself.
+    # nnn's own .desktop file asks for a terminal, which xdg-open ignores
     "share/applications/sixos-files.desktop" = p.writeText "sixos-files.desktop" ''
       [Desktop Entry]
       Type=Application
@@ -1026,10 +749,7 @@ let
       StartupWMClass=files
     '';
   } // {
-    # There can only be one mimeapps.list -- that is the only name the spec
-    # reads, so every default lives in this one file.  Folders open in nnn
-    # whoever asks: `xdg-open .`, a browser's "show in folder", the menu's
-    # `sixos-open`.  A machine with no browser mixin still gets this much.
+    # which program opens what
     "etc/xdg/mimeapps.list" = p.writeText "mimeapps.list" (''
       [Default Applications]
       inode/directory=sixos-files.desktop

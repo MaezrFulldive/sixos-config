@@ -1,11 +1,7 @@
-# The keyboard layout: the settings, and the console's keymap.
-#
-# The desktop and the console describe layouts differently and nothing
-# translates reliably between them (ckbcomp's output makes loadkeys fail for
-# every layout with a third level), so there are two names:
-# `keyboard-layout` is xkb's ("de"), `console-keymap` is kbd's
-# ("de-latin1"), by default the same word.  The console's is also ly's: the
-# login screen is a program on tty1.
+# The console and the desktop have different names for the same keyboard, and
+# converting between them is unreliable. So there are two settings, and
+# `console-keymap` is guessed from `keyboard-layout` if you leave it out. The
+# login screen uses the console's.
 { settings, desktop-pkgs }:
 
 let
@@ -19,7 +15,6 @@ rec {
   variant = settings.keyboard-variant or "";
   console = settings.console-keymap or (same-name.${first} or first);
   is-default = console == "us";
-  # what busybox's loadkmap reads
   keymap = desktop-pkgs.runCommand "console-keymap-${console}" { nativeBuildInputs = [ desktop-pkgs.kbd ]; } ''
     loadkeys --bkeymap --unicode ${desktop-pkgs.lib.escapeShellArg console} > $out || {
       echo "settings.console-keymap: kbd has no usable keymap called ${console}; see ${desktop-pkgs.kbd}/share/keymaps" >&2

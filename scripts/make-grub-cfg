@@ -1,32 +1,11 @@
 #!/usr/bin/env bash
-# Print the grub.cfg for a host, to be copied onto its ESP by hand.
-#
-#     scripts/make-grub-cfg                     # this machine
-#     scripts/make-grub-cfg --host falcon       # another host
-#     scripts/make-grub-cfg --timeout 3         # a longer menu window
-#     scripts/make-grub-cfg -o /run/esp/grub/grub.cfg
-#
-# sixos-install writes grub.cfg once and sixos never regenerates it: an update
-# only replaces the files under /sixos/normal and /sixos/fallback on the ESP
-# (tags/is-bootloader-grub).  So the menu settings -- and the kernel command
-# line baked into the menu entries -- are only ever changed by hand, and this
-# script is how to get them right rather than typing them out.
-#
-# It builds the host's configuration and takes the command line from the
-# system itself (boot/kernel-params), dropping `init=` and `configuration=`
-# exactly as sixos-install does: those two are what make GRUB follow the boot
-# *profiles* rather than one frozen store path, so `nextboot` and
-# `fallbackboot` keep working without GRUB ever being touched again.
-#
-# Writing it to the ESP, once the system it describes has been deployed:
-#
-#     doas mkdir -p /run/esp
-#     doas mount LABEL=ESP /run/esp
-#     doas cp /run/esp/grub/grub.cfg /run/esp/grub/grub.cfg.bak
-#     scripts/make-grub-cfg | doas tee /run/esp/grub/grub.cfg
-#     doas umount /run/esp
-#
-# Needs `nix-build` (and `git` only via nix-build's inputs).
+# Prints a grub.cfg for a host. The installer writes that file once and
+# updates never touch it, so use this after changing kernel parameters:
+#   doas mkdir -p /run/esp && doas mount LABEL=ESP /run/esp
+#   doas cp /run/esp/grub/grub.cfg /run/esp/grub/grub.cfg.bak
+#   scripts/make-grub-cfg | doas tee /run/esp/grub/grub.cfg
+#   doas umount /run/esp
+# Options: --host NAME, --timeout SECONDS, -o FILE
 set -eu
 
 usage() {
@@ -35,11 +14,8 @@ usage() {
 
 host=$(cat /proc/sys/kernel/hostname)
 config=${SIXOS_CONFIG:-/etc/sixos}
-# One second, not zero.  GRUB's run_menu() returns the default entry straight
-# away when the timeout is 0 -- `if (timeout == 0) { *auto_boot = 1; return
-# default_entry; }` -- without ever polling the keyboard, so at 0 there is no
-# way back into the menu whatever timeout_style says.  One second is the
-# shortest value that still gives ESC a window.
+# not 0: GRUB would never look at the keyboard, and you couldn't reach the
+# menu
 timeout=1
 out=""
 
@@ -66,8 +42,7 @@ esac
 echo "make-grub-cfg: building hosts.$host.configuration" >&2
 system=$(nix-build "$config" -A "hosts.$host.configuration" --no-out-link)
 
-# The command line GRUB must pass, minus the two parameters that pin it to one
-# store path (see the comment at the top).
+# without the two parameters that tie it to one build
 params=$(tr ' ' '\n' < "$system/boot/kernel-params" \
   | grep -v -e '^init=' -e '^configuration=' -e '^$' | tr '\n' ' ')
 params=${params% }

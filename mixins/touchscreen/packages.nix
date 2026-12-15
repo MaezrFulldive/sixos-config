@@ -1,38 +1,10 @@
-# The touchscreen programs the pinned nixpkgs doesn't have, or doesn't have
-# in a good enough version, used by ./default.nix.
-#
-#   hexecute   draw a shape on the screen to run a command
-#              (https://github.com/m31-galaxy/Hexecute), a Go program, from a
-#              pinned commit
-#   wvkbd      the on-screen keyboard, nixpkgs' own plus one option it has
-#              no equivalent of: --side-margin, which narrows it
-#
-# and one program of our own, which nothing else does:
-#
-#   sixos-corner  the top-left corner of the touchscreen as a modifier key
-#                 (./sixos-corner.c)
-#
-# lisgd, the edge swipes, is in nixpkgs as it is.  mango's own touch support
-# (0.16, and the patch that lets a touch count as a click in the overview and
-# while Super is held) is part of the compositor, in
-# mixins/desktop/packages.nix.
+# Touchscreen programs that nixpkgs doesn't have, or not the way we need.
 { lib, p }:
 
 let
-  # wvkbd always fills the edge it is anchored to, so on a 1920-wide laptop
-  # the keys come out wide and flat.  --side-margin <px> leaves that much
-  # empty at the left and the right: a surface anchored to both edges is
-  # shrunk by its margins, so the keyboard narrows, the keys get squarer and
-  # it needs less height for the same key size.  Upstream has no such option
-  # (it offers only -H and -L, the height).
-  #
-  # Three of the four edits only add the option; the fourth is the one that
-  # makes it work.  wvkbd learns the screen's width from a throwaway layer
-  # surface anchored to all four edges, lays the keys out for that width,
-  # and tears the keyboard down and builds it again whenever the size the
-  # compositor hands it is not the size it expected.  A margin alone there-
-  # fore span it in a hide/show loop with nothing ever drawn: the margin has
-  # to come off the width it lays out for as well.
+  # Adds --side-margin, so the keys aren't so wide on a laptop screen. wvkbd
+  # has to lay the keys out for the narrower width too, or it keeps hiding and
+  # showing itself.
   wvkbd = p.wvkbd.overrideAttrs (old: {
     postPatch = (old.postPatch or "") + ''
       substituteInPlace main.c \
@@ -62,10 +34,7 @@ static int32_t side_margin = 0;' \
     '';
   });
 
-  # The top-left corner of the touchscreen, as a modifier key: tap it for
-  # Hexecute, hold it to drag windows with a second finger, hold it and tap
-  # two or three fingers to copy or paste.  ./sixos-corner.c says how.
-  # Its two protocols come from wvkbd, which carries the same pair.
+  # our own: the top-left corner as a Super key
   sixos-corner = p.stdenv.mkDerivation {
     pname = "sixos-corner";
     version = "1";
@@ -108,7 +77,6 @@ static int32_t side_margin = 0;' \
     nativeBuildInputs = with p; [ pkg-config makeWrapper ];
     buildInputs = with p; [ wayland wayland-protocols libxkbcommon libGL libGLU mesa libx11 ];
 
-    # its EGL finds Mesa's driver here (sixos has no /run/opengl-driver)
     postFixup = ''
       wrapProgram $out/bin/hexecute \
         --prefix __EGL_VENDOR_LIBRARY_DIRS : "${p.mesa}/share/glvnd/egl_vendor.d" \

@@ -1,44 +1,15 @@
-# Helium 0.23.1.1, from upstream's own prebuilt Linux build.
-#
-# nixpkgs has no Helium at all (26.05 has only the Python module of that
-# name), and there is nothing to build from source either: Helium is a
-# Chromium fork, so a source build is a Chromium build -- hours of compiling
-# on a machine like this one.  Upstream publishes a plain tarball per
-# release, which is what this takes, exactly the way the Septabee package
-# (mixins/art) takes upstream's: pinned by hash, so a new machine builds it
-# like anything else.
-#
-# A prebuilt Chromium expects an FHS system, so there are two things to fix:
-#
-#   the interpreter  the binaries ask for /lib64/ld-linux-x86-64.so.2, which
-#                    no NixOS-like system has; patchelf points them at the
-#                    glibc this stdenv uses.
-#   the libraries    Chromium opens most of its libraries with dlopen (GTK,
-#                    PulseAudio, VA-API, Vulkan, libudev ...), and dlopen
-#                    does not look at a RUNPATH, so the wrapper has to put
-#                    them all in LD_LIBRARY_PATH.  Hence the long dep list;
-#                    it is nixpkgs' list for the other prebuilt Chromiums
-#                    (pkgs/applications/networking/browsers/brave).
-#
-# One entry in it is ours, not nixpkgs': libudev-zero instead of systemd's
-# libudev.  sixos runs mdevd, not udevd, and systemd's libudev only reports
-# what udevd has processed -- so with the usual one Helium would find no
-# devices at all (mixins/desktop/session.nix says the same about mango).
-# Having it in LD_LIBRARY_PATH first also keeps mango's own libudev-zero
-# from being shadowed, since Helium is started from mango.  It costs one
-# harmless line on stderr at every start ("libudev.so.1: no version
-# information available"): libudev-zero exports the same symbols without
-# systemd's version tags, which is the whole point of it.
-#
-# To move to a newer Helium: put the version below, then take the hash from
+# Helium's own Linux build; nixpkgs has none, and compiling a Chromium takes
+# hours. It needs nixpkgs' program loader and its libraries in
+# LD_LIBRARY_PATH. libudev-zero replaces systemd's libudev, which finds
+# nothing here (and causes a harmless "no version information" message).
+# To update: change the version, then get the hash with
 #   nix-prefetch-url https://github.com/imputnet/helium-linux/releases/download/<version>/helium-<version>-x86_64_linux.tar.xz
-# (`nix-hash --to-sri --type sha256 <hash>` writes it the way `hash` wants).
+#   nix-hash --to-sri --type sha256 <hash>
 { lib, p }:
 
 let
   version = "0.23.1.1";
 
-  # Everything Helium links against or dlopens.  libudev-zero: see above.
   deps = with p; [
     alsa-lib at-spi2-atk at-spi2-core atk cairo cups dbus expat fontconfig
     freetype gdk-pixbuf glib gtk3 libdrm libGL libgbm libkrb5 libudev-zero
@@ -69,8 +40,7 @@ p.stdenv.mkDerivation {
   dontStrip = true;           # it is already stripped, and crashpad wants its build id
 
   nativeBuildInputs = [
-    # makeShellWrapper, not makeBinaryWrapper: the wrapper below has shell
-    # parameter expansions in its flags (the NIXOS_OZONE_WL ones).
+    # a shell wrapper, because the flags below use shell variables
     (p.wrapGAppsHook3.override { makeWrapper = p.makeShellWrapper; })
   ];
 

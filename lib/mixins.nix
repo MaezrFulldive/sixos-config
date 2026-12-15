@@ -1,6 +1,5 @@
-# The mixins in mixins/, by name: mixins/foo.nix and mixins/foo/default.nix
-# are both `mixins.foo` in a host file.  Each one carries its name, so that
-# mixins can ask which others a host uses (`has-mixin`, lib/make-host.nix).
+# mixins/foo.nix or mixins/foo/default.nix becomes `mixins.foo`. Each keeps
+# its name, for `has-mixin`.
 dir:
 
 let

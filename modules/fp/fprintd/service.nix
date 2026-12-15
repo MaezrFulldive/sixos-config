@@ -1,13 +1,4 @@
-# fprintd: the fingerprint reader, on the D-Bus system bus.  pam_fprintd
-# (a login screen, doas ...) and the fprintd-* commands talk to it.
-# Fingerprints are stored in /var/lib/fprint.
-#
-# On other distributions D-Bus starts it on demand and it exits when idle;
-# here it runs all the time (--no-timeout).
-#
-# `debug = true` (the fingerprint-debug setting) makes the driver log every
-# step -- which data file it loaded, what the sensor answered, why a match
-# failed.  It is noisy (megabytes per attempt), so it is off by default.
+# fprintd, the fingerprint reader. Fingerprints are in /var/lib/fprint.
 { lib
 , pkgs
 , six
@@ -18,9 +9,7 @@
 }:
 
 let
-  # nixpkgs' libfprint looks for USB devices through systemd's libudev,
-  # which only reports devices udevd has seen; sixos runs mdevd.  The same
-  # drop-in as for mango (mixins/desktop/session.nix).
+  # finds USB devices without udevd, as for mango
   libudev-zero = (import ../../../lib/sources.nix).desktop-pkgs.libudev-zero;
 in
 six.mkFunnel {
