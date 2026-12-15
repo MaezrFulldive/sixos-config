@@ -1429,11 +1429,24 @@ it: `rtprio` and `memlock` for the `_audio` group, raised on the session at
 login. `setcap` on Septabee's own binary — the obvious-looking fix — cannot
 work, because Septabee runs inside `buildFHSEnv`'s bubblewrap sandbox and an
 unprivileged `bwrap` makes its own user namespace, which costs it
-`PR_SET_NO_NEW_PRIVS` and makes file capabilities inert. So a machine with
-`art` but no `sound` gets no realtime priority. To check, in a fresh login:
+`PR_SET_NO_NEW_PRIVS` and makes file capabilities inert.
+
+The ceiling has to be **99**, not the 95 limits.conf examples show:
+Septabee's check runs `septabee-sounds --realtime-poke`, which asks for
+`RLIMIT_RTPRIO` 99 outright — higher than the 83 it then runs its audio
+threads at — and from 95 that is a hard-limit raise, needing
+`CAP_SYS_RESOURCE`. [`sound`](#sound) has the full account; the package
+carries the numbers in `septabee.passthru.realtime`, which this mixin reads
+rather than repeating.
+
+So a machine with `art` but no `sound` gets no realtime priority. That is
+not an error — Krita, GIMP and Blender don't care, and Septabee runs
+regardless, it only says so on its setup screen — so this mixin only
+*warns* when `sound` is missing, rather than refusing to build. To check,
+in a fresh login:
 
 ```
-grep 'realtime priority' /proc/$$/limits
+ulimit -H -r     # want 99
 ```
 
 mango 0.16 passes a drawing tablet's pen — pressure and tilt — to programs
