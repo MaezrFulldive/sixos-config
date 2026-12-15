@@ -243,6 +243,35 @@ let
     # default and harmless on: nothing happens until the extension is
     # installed on the other side (docs/configuring.md).
     "Browser/Enabled" = "true";
+
+    # Don't ask again for every program, every time it starts.  KeePassXC's
+    # default is to put up an "allow this program to read these entries?"
+    # dialog per request, and its Remember button remembers only for the
+    # lifetime of that D-Bus connection -- so a program that is restarted
+    # asks again, for ever.  Discord asking on every single launch is that
+    # dialog.  With this off, a program that can reach the Secret Service may
+    # read the entries in the exposed group, which is what putting them in a
+    # group marked "exposed" said in the first place.
+    #
+    # FdoSecrets/ShowNotification stays on (its default), deliberately: with
+    # no dialog, mako saying "Discord read <entry>" is what is left to notice
+    # by.  FdoSecrets/ConfirmDeleteItem stays on too -- deleting is not
+    # reading.
+    "FdoSecrets/ConfirmAccessItem" = "false";
+
+    # ... and don't re-lock the database out from under it.  KeePassXC locks
+    # after 15 minutes idle by default, and every lock means the next program
+    # that wants a password puts a master-password prompt on the screen.
+    # What replaces it is the screen lock: `sixos-lock` runs `keepassxc
+    # --lock` (mixins/desktop/menu), so the database is unlocked exactly
+    # while the session is, and locked by the same key -- and by the same
+    # `menu-idle` timeout -- that locks everything else.
+    #
+    # Security/LockDatabaseScreenLock, KeePassXC's own version of that, is no
+    # use here: it listens for org.freedesktop.ScreenSaver on the session bus
+    # and swaylock sends no such signal (there is no screensaver service and
+    # no logind), so it would never once fire.
+    "Security/LockDatabaseIdle" = "false";
   };
 
   # Copies an ini through with `sect`/`key` set to `val`.  A key that isn't

@@ -301,7 +301,7 @@ nothing works without it:
 1. Make the database, once: open KeePassXC (`Super+Shift+K`), *Create new
    database*, and save it where
    [`menu-keepassxc-database`](mixins-reference.md#every-setting) says --
-   `~/sync/passwords.kdbx` on `slave1`. Pick a master password you can type.
+   `~/sync/Passwords.kdbx` on `slave1`. Pick a master password you can type.
 2. Database Settings -> **Secret Service Integration** -> tick *Expose
    entries under this group* and choose a group (making one called
    `Secrets`, apart from your own entries, keeps programs' clutter out of the
@@ -312,6 +312,12 @@ error: a program that wants to save a password quietly has nowhere to put
 one. `busctl --user list | grep secrets` shows the name is claimed;
 `secret-tool store --label=test foo bar` then `secret-tool lookup foo bar`
 shows the whole path works.
+
+It asks **once**, for the master password, and not again until the screen
+locks: the per-program "allow access?" dialog is off (its Remember button only
+lasts as long as that program's D-Bus connection, so a restarted program asked
+again every time), the 15-minute idle re-lock is off, and `sixos-lock` locks
+the database instead — same key, same idle timeout as everything else.
 
 **If programs stop being able to save passwords**, look at
 `FdoSecrets/Enabled` in `~/.config/keepassxc/keepassxc.ini`. KeePassXC sets it

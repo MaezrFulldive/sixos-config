@@ -640,6 +640,21 @@ yours to change afterwards -- none of them can break the keyring:
 | `GUI/MinimizeOnStartup` | logging in should not open a password manager in your face |
 | `SSHAgent/Enabled` | an entry carrying a private key is offered to the session's ssh-agent instead of the key sitting unencrypted in `~/.ssh`. Does nothing until an entry actually has one |
 | `Browser/Enabled` | the `keepassxc-proxy` end of browser integration. Does nothing until the extension is installed on the other side |
+| `FdoSecrets/ConfirmAccessItem` | **off.** KeePassXC's default is an "allow this program to read these entries?" dialog per request, and its *Remember* button remembers only for the life of that D-Bus connection — so a program that restarts asks again, for ever. Discord asking on every launch is that dialog. Off, a program that can reach the Secret Service may read the group you marked exposed, which is what marking it said |
+| `Security/LockDatabaseIdle` | **off.** KeePassXC re-locks after 15 minutes idle, and each re-lock means the next program wanting a password puts a master-password prompt on screen. The screen lock replaces it — see below |
+
+`FdoSecrets/ShowNotification` is deliberately left **on** (its default): with no
+per-access dialog, mako saying "Discord read *entry*" is what is left to notice
+by. `FdoSecrets/ConfirmDeleteItem` stays on too — deleting is not reading.
+
+**The screen lock locks the database.** `sixos-lock` runs `keepassxc --lock`
+before it starts swaylock, so the database is unlocked exactly while the session
+is, and locked by the same key (`Super+Shift+X`), the same `menu-idle` timeout
+and the same `sixos-session` suspend that locks everything else. That is the
+boundary the 15-minute timer above used to be. KeePassXC's own
+`Security/LockDatabaseScreenLock` is no use here: it waits for an
+`org.freedesktop.ScreenSaver` signal on the session bus, and swaylock sends
+none (there is no screensaver service and no logind), so it would never fire.
 
 There is no tray icon -- mango provides no `StatusNotifierWatcher` -- and
 KeePassXC handles that by minimising the window rather than hiding it (it

@@ -732,8 +732,19 @@ let
   # that checks your password.  The colours are dotfiles/mango's.
   sixos-lock = p.writeShellApplication {
     name = "sixos-lock";
-    runtimeInputs = with p; [ swaylock procps ];
+    runtimeInputs = (with p; [ swaylock procps ]) ++ lib.optional keepassxc p.keepassxc;
     text = ''
+      ${lib.optionalString keepassxc ''
+        # Locking the screen locks the password database as well: it is the
+        # keyring (../session.nix), it is left unlocked while you work so
+        # that programs reading a password don't put a prompt on the screen,
+        # and this is the boundary instead.  Every way of locking comes
+        # through here -- the key, `menu-idle`'s timeout, and `sixos-session`
+        # before it suspends -- so this one line covers all of them.  It is
+        # before the pgrep below on purpose: a second Super+Shift+X while
+        # swaylock is already up should still lock the database.
+        keepassxc --lock >/dev/null 2>&1 || true
+      ''}
       # one locker is enough, however often the key is pressed
       pgrep -x swaylock >/dev/null && exit 0
       exec swaylock --daemonize --ignore-empty-password \

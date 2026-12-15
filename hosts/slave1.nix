@@ -44,7 +44,7 @@
     # (mixins/desktop/session.nix).  ~/sync is a Syncthing folder, so the
     # same database is on every machine; KeeShare's shared groups are files
     # in ~/sync/keeshare next to it (docs/configuring.md).
-    menu-keepassxc-database = "/home/maezr/sync/passwords.kdbx";
+    menu-keepassxc-database = "/home/maezr/sync/Passwords.kdbx";
 
     # My zsh config is live: ~/.config/zsh links to the clone at
     # /etc/sixos/dotfiles/zsh, not to the copy in the generation, so an
