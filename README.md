@@ -91,14 +91,16 @@ pinned:
 | sixos | [codeberg.org/amjoseph/sixos](https://codeberg.org/amjoseph/sixos) `master` | [`26c564b4b4c1`](https://codeberg.org/amjoseph/sixos/commit/26c564b4b4c1957259b065636e71f4ef87da0295) |
 | kernel, firmware, ly, mango, desktop | nixpkgs `nixos-26.05` | [`0dc498bfe49b`](https://github.com/NixOS/nixpkgs/commit/0dc498bfe49baeb18b0f9891e800b53bb2603193) |
 | base system (s6, busybox, doas, nix) | nixpkgs, as pinned by sixos | [`38edd08881ce`](https://github.com/NixOS/nixpkgs/commit/38edd08881ce4dc24056eec173b43587a93c990f) |
+| Claude Code (mixins/dev.nix) | [downloads.claude.ai](https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.json) `latest` | `2.1.347` |
 | fingerprint driver (mixins/fingerprint.nix) | [github.com/MaezrFulldive/thinkpadx280-fprintd](https://github.com/MaezrFulldive/thinkpadx280-fprintd) `main` | [`9d8a7c8ee39e`](https://github.com/MaezrFulldive/thinkpadx280-fprintd/commit/9d8a7c8ee39ed2c94eac4cd098a5163885d31090) |
 | Septabee (mixins/art/default.nix) | [github.com/MaezrFulldive/septabee-nix](https://github.com/MaezrFulldive/septabee-nix) `main` | [`4598ad0e908f`](https://github.com/MaezrFulldive/septabee-nix/commit/4598ad0e908f199dd90b80d0078f252d92e43bfa) |
 | zsh-helix-mode (mixins/personal.nix) | [github.com/Multirious/zsh-helix-mode](https://github.com/Multirious/zsh-helix-mode) `main` | [`e8d4940588f9`](https://github.com/Multirious/zsh-helix-mode/commit/e8d4940588f9809ab5658aa7c9c664921d547879) |
 <!-- pins:end -->
 
 - **Every Monday** the [update workflow](.github/workflows/update.yml) moves
-  the pins to the newest sixos commit and the newest commit of the NixOS
-  release ([`scripts/update-pins.py`](scripts/update-pins.py)), then runs
+  the pins to the newest sixos commit, the newest commit of the NixOS
+  release and the newest Claude Code release
+  ([`scripts/update-pins.py`](scripts/update-pins.py)), then runs
   the full test. It pushes the update (and this table) to `main` **only if
   the test passes**; otherwise it opens an issue and `main` keeps the last
   working versions. When a new NixOS release comes out, it opens a pull

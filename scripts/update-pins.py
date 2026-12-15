@@ -55,6 +55,16 @@ def prefetch_tarball(url):
     return sh("nix-prefetch-url", "--unpack", "--type", "sha256", url).splitlines()[-1]
 
 
+def prefetch_file(url):
+    return sh("nix-prefetch-url", "--type", "sha256", url).splitlines()[-1]
+
+
+def claude_code_release(url, channel):
+    """The version upstream publishes on this release channel (latest, stable)."""
+    with urllib.request.urlopen(f"{url}/{channel}", timeout=60) as r:
+        return r.read().decode().strip()
+
+
 def newest_release(url):
     """The newest nixos-YY.MM branch (not -small, not unstable)."""
     best = None
@@ -101,6 +111,11 @@ def update_readme(pins):
         f"| base system (s6, busybox, doas, nix) | nixpkgs, as pinned by sixos "
         f"| [`{base_rev[:12]}`](https://github.com/NixOS/nixpkgs/commit/{base_rev}) |",
     ]
+    cc = pins["claude-code"]
+    rows.append(
+        f"| Claude Code (mixins/dev.nix) | [downloads.claude.ai]"
+        f"({cc['url']}/{cc['version']}/manifest.json) `{cc['channel']}` "
+        f"| `{cc['version']}` |")
     for key, label in OWN_REPOS.items():
         r = pins[key]
         rows.append(
@@ -161,6 +176,17 @@ def main():
                        f"({d['url']}/compare/{d['rev']}...{rev})")
         d["rev"] = rev
         d["sha256"] = prefetch_tarball(f"{d['url']}/archive/{rev}.tar.gz")
+
+    # Claude Code, whose version a nixpkgs release branch freezes (2.1.223 in
+    # nixos-26.05): it comes from the manifest.json pinned here instead, so
+    # following upstream's own release channel is what updates it
+    # (lib/sources.nix).
+    c = pins["claude-code"]
+    version = claude_code_release(c["url"], c["channel"])
+    if version != c["version"]:
+        changes.append(f"claude-code ({c['channel']}): {c['version']} -> {version}")
+        c["version"] = version
+        c["sha256"] = prefetch_file(f"{c['url']}/{version}/manifest.json")
 
     # the repositories that follow a branch.  septabee-nix updates itself
     # every few hours (it follows upstream's Septabee builds), so following

@@ -10,7 +10,9 @@
 #   cc, make, cmake       C (gcc); clangd and clang-format for Helix; bear
 #                         makes compile_commands.json for clangd (`bear -- make`)
 #   gdb, lldb-dap         debuggers (Helix's :debug-start uses lldb-dap)
-#   claude                Claude Code
+#   claude                Claude Code -- which version is pinned in
+#                         pins.json, not taken from the NixOS release
+#                         (which freezes it); see lib/sources.nix
 #   lazygit, python3, ruff, stylua, love   what dotfiles/helix's keys and
 #                         formatters run
 #

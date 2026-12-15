@@ -15,6 +15,12 @@
     "rev": "0dc498bfe49baeb18b0f9891e800b53bb2603193",
     "sha256": "09m91kcd36jg2lvvrfy0qwk7frsjn84hfn497bax4rmcrfmj7zdk"
   },
+  "claude-code": {
+    "url": "https://downloads.claude.ai/claude-code-releases",
+    "channel": "latest",
+    "version": "2.1.347",
+    "sha256": "1pxj3knxy7fi00kdcwida9jzsqchgrxqxx2bb97n85zyld6frqd7"
+  },
   "thinkpadx280-fprintd": {
     "url": "https://github.com/MaezrFulldive/thinkpadx280-fprintd",
     "branch": "main",

@@ -28,6 +28,26 @@ let
     inherit (pins.nixpkgs-desktop) sha256;
   };
 
+  # Claude Code moves every few days, and a NixOS release branch freezes the
+  # version it was cut with (2.1.223, from August, in nixos-26.05), so
+  # nixpkgs-desktop is the wrong place to take it from.  nixpkgs' package
+  # reads every download URL and hash out of a manifest.json it accepts as an
+  # argument, and upstream publishes one per release, so pin that file here
+  # and hand it over -- the overlay below.  `channel` is which release the
+  # weekly update follows: "latest", or "stable" to sit a few days behind.
+  # mixins/dev.nix
+  claude-code-manifest = builtins.fetchurl {
+    name = "claude-code-manifest.json";
+    url = "${pins.claude-code.url}/${pins.claude-code.version}/manifest.json";
+    inherit (pins.claude-code) sha256;
+  };
+
+  claude-code-overlay = final: prev: {
+    claude-code = prev.claude-code.override {
+      manifest = builtins.fromJSON (builtins.readFile claude-code-manifest);
+    };
+  };
+
   desktop-pkgs = import nixpkgs-desktop-path {
     localSystem = "x86_64-linux";
     # Programs that aren't free software are refused unless listed here.
@@ -39,7 +59,7 @@ let
       "septabee"
       "septabee-unwrapped"
     ];
-    overlays = [ ];
+    overlays = [ claude-code-overlay ];
   };
 
   # libfprint with the validity/VCSFW driver, for the ThinkPad X280's
