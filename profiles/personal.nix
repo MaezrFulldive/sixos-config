@@ -4,5 +4,5 @@
 
 with mixins; [
   dotfiles       # the mechanism: dotfiles/<program> -> ~/.config/<program>
-  personal       # the defaults that aren't files: Helix keys in zsh, the ly look
+  personal       # the defaults that aren't files: Helix keys in zsh, nnn, the ly look
 ]
