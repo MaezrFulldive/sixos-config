@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..0ed07de
 --- /dev/null
 +++ b/by-name/ly/ly-dm/service.nix
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,149 @@
 +#
 +# ly: a TUI display manager (login screen).  https://codeberg.org/fairyglade/ly
 +#
@@ -39,6 +39,11 @@ index 0000000..0ed07de
 +# See ${package}/etc/config.ini for the full list.  Nix `null` is written as
 +# ly's `null`.
 +, settings ? {}
++
++# targets which bring up the devices ly itself needs (a keyboard).  All of
++# coldplug by default; a host that loads its keyboard driver some other way
++# can name that instead, and have the login screen up sooner.
++, devices ? [ targets.global.coldplug ]
 +
 +# additional targets which must be up before ly starts (e.g. seatd)
 +, after ? []
@@ -143,9 +148,8 @@ index 0000000..0ed07de
 +
 +  passthru = {
 +    after = [
-+      targets.global.coldplug
 +      targets.mounts.""          # /etc and /var/log must be writable
-+    ] ++ after;
++    ] ++ devices ++ after;
 +    inherit config-ini;
 +  };
 +}

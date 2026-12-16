@@ -53,6 +53,10 @@ let
   username = settings.username;
   uid = toString settings.uid;
 
+  # kmod, as mdevd uses (patches/sixos/0008); the modules are the booted
+  # system's, whichever configuration is active
+  modprobe = "${pkgs.kmod}/bin/modprobe -q -b -d /run/booted-system/kernel-modules";
+
   idle-defaults = { lock = 10; screen-off = 12; };
   idle = idle-defaults // (settings.menu-idle or { });
   idle-unknown = lib.subtractLists (lib.attrNames idle-defaults) (lib.attrNames idle);
@@ -154,10 +158,86 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
       xsessions = null;
     } // (settings.ly-settings or { });
     default-user = username;
+    # Only what a login screen needs: not coldplug, and so not seatd or the
+    # sound cards either.  Those are the session's business, and the session
+    # waits for them itself (session-ready below).
+    devices = [ host.targets.login-input ];
     after = [
-      host.targets.seatd
       host.targets.run-user
       host.targets.pam-helpers
+    ];
+  };
+
+  # The drivers the login screen can't do without, loaded ahead of mdevd's
+  # coldplug, which gets to them only after everything else in the machine:
+  # the built-in keyboard (i8042, atkbd), USB keyboards, and the clock.  A
+  # keyboard that needs some other driver still works, once coldplug has
+  # reached it.  Loading a module twice, or one whose hardware isn't there,
+  # does no harm.
+  #
+  # The clock is here because the root filesystem is remounted read-write
+  # only after it is set, and ly needs a writable disk.  hwclock waits for
+  # this target, by name, when there is one (patches/sixos/0009).
+  targets.login-input.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "login-input-up" ''
+      #!${pkgs.runtimeShell}
+      ${modprobe} -a rtc_cmos i8042 atkbd xhci_pci usbhid hid_generic
+      true
+    '';
+    passthru.essential = true;
+    passthru.after = [ host.targets.mounts.proc host.targets.mounts.sys ];
+  };
+
+  # ly is drawn after the GPU's driver has taken over the console
+  # (`wait-for-gpu` in patches/sixos/0004), so load that early too.  Its own
+  # target, which nothing depends on: a driver that hangs must not take the
+  # root filesystem and the login screen with it.  PCI class 0x03 is
+  # "display controller".
+  targets.login-gpu.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "login-gpu-up" ''
+      #!${pkgs.runtimeShell}
+      for dev in /sys/bus/pci/devices/*; do
+        case "$(${pkgs.busybox}/bin/cat "$dev/class")" in
+          0x03*) ${modprobe} "$(${pkgs.busybox}/bin/cat "$dev/modalias")" ;;
+        esac
+      done
+      true
+    '';
+    passthru.after = [ host.targets.mounts.proc host.targets.mounts.sys ];
+  };
+
+  # /run/session-ready: the devices a *session* needs are there.  ly no longer
+  # waits for them, so someone quick could log in before the GPU belongs to
+  # _video; mango-session waits for this file (session.nix).
+  #
+  # Drivers go on finding devices after coldplug is done (the touchpad is
+  # late, and sixos-touch looks for it only once), so this waits until the
+  # kernel has announced nothing new for a second and mdevd has given every
+  # input device and the GPU to its group -- ten seconds at most.  It
+  # happens while you type your password.
+  targets.session-ready.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "session-ready-up" ''
+      #!${pkgs.runtimeShell}
+      PATH=${pkgs.busybox}/bin
+      last= quiet=0
+      for _ in $(seq 100); do
+        seq=$(cat /sys/kernel/uevent_seqnum)
+        if [ "$seq" = "$last" ]; then quiet=$((quiet + 1)); else quiet=0; fi
+        last=$seq
+        if [ $quiet -ge 10 ]; then
+          pending=
+          for node in /dev/input/event* /dev/dri/card* /dev/dri/renderD*; do
+            [ -c "$node" ] && [ "$(stat -c %G "$node")" = root ] && pending=yes
+          done
+          [ -z "$pending" ] && break
+        fi
+        sleep 0.1
+      done
+      : > /run/session-ready
+    '';
+    passthru.after = [
+      host.targets.global.coldplug
+      host.targets.seatd
     ]
     # so a session never starts sound before the cards are visible to it
     ++ lib.optional (has-mixin "sound") host.targets.sound-cards;

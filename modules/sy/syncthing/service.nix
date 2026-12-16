@@ -25,5 +25,5 @@ six.mkFunnel {
   '';
   # (--no-restart: s6 restarts it, so no monitor process of its own)
   # /home is on the root filesystem
-  passthru.after = [ targets.mounts."" ];
+  passthru.after = [ targets.mounts."" targets.net.iface.lo ];   # lo: its web page is on 127.0.0.1
 }

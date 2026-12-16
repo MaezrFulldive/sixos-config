@@ -15,10 +15,9 @@
 # ly is deliberately *not* made to wait for fprintd.  s6-rc dependencies are
 # hard ones: if fprintd failed to start, ly would not start either, and there
 # is no getty in the live service list to fall back to -- a fingerprint
-# daemon must not be able to take the login screen down with it.  It doesn't
-# need to wait anyway: at boot dbus, polkit, fprintd and ly all come up
-# within the same second, long before ly has drawn its form, and if the
-# finger isn't answered the password still is.
+# daemon must not be able to take the login screen down with it.  So for the
+# first moments of a boot, while coldplug is still finding the reader, the
+# login screen is up and the finger isn't answered yet; the password is.
 #
 # Settings (hosts/<name>.nix):
 #   fingerprint-driver   "stock" (the default): nixpkgs' libfprint, for the
