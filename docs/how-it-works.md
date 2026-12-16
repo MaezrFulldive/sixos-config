@@ -53,7 +53,7 @@ Some programs expect more from systemd than starting things.
 | udev | mdevd, and libudev-zero for programs that ask udev about devices. udev rules do nothing |
 | user services | the `session-commands` setting |
 | D-Bus starting system services | nothing: each one needs a service file |
-| polkit asking for a password | only the rules in `mixins/fingerprint.nix`; otherwise use `doas` |
+| polkit asking for a password | only KeePassXC asking for your finger (`mixins/fingerprint.nix`); otherwise use `doas` |
 | timers | a service that loops |
 | `/usr/bin/foo` | doesn't exist, as on NixOS; use `steam-run` or `appimage-run` |
 

@@ -265,6 +265,8 @@ Discord's login. Set it up once:
    entries under this group* and pick a group.
 
 It asks for your master password once, and locks together with the screen.
+With an enrolled finger, unlock it again by pressing Enter and touching the
+reader. After logging in, the first time always needs the master password.
 
 ### Change your password
 

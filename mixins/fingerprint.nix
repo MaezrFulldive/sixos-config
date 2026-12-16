@@ -1,6 +1,7 @@
 # Log in and unlock the screen with a finger. Enroll it first with
 # `fprintd-enroll`. Then leave the password empty, press Enter and touch the
-# reader. Your password keeps working.
+# reader. Your password keeps working. KeePassXC takes a finger too, once you
+# have typed the master password after logging in.
 # Settings:
 #   fingerprint-driver  "stock", or "validity" for the ThinkPad X280 and other
 #                       Synaptics readers that the normal driver doesn't know
@@ -36,6 +37,11 @@ let
           subject.user == "${settings.username}") {
         return polkit.Result.YES;
       }
+      // KeePassXC: ask for the finger (pam-finger below)
+      if (action.id == "org.keepassxc.KeePassXC.unlockDatabase" &&
+          subject.user == "${settings.username}") {
+        return polkit.Result.AUTH_SELF;
+      }
     });
   '';
 
@@ -49,6 +55,15 @@ let
     password required   ${p.linux-pam}/lib/security/pam_unix.so sha512
     session  required   ${p.linux-pam}/lib/security/pam_unix.so
     session  required   ${p.linux-pam}/lib/security/pam_limits.so conf=/run/current-system/etc/security/limits.conf
+  '';
+
+  # Only the finger: KeePassXC has its own place to type a password. It waits
+  # 25 seconds for an answer, so two tries of 10.
+  pam-finger = pkgs.writeText "pam-finger" ''
+    auth     required   ${fprintd}/lib/security/pam_fprintd.so timeout=10 max-tries=2
+    account  required   ${p.linux-pam}/lib/security/pam_unix.so
+    password required   ${p.linux-pam}/lib/security/pam_deny.so
+    session  required   ${p.linux-pam}/lib/security/pam_deny.so
   '';
 in
 assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin needs the network mixin (for the D-Bus system bus)";
@@ -73,6 +88,22 @@ assert has-mixin "network" || throw "hosts/${name}.nix: the fingerprint mixin ne
     package = fprintd;
     after = [ host.targets.dbus host.targets.polkit ];
     debug = settings.fingerprint-debug or false;
+  };
+
+  # polkit checks who you are with this helper. It has to be setuid root, and
+  # nixpkgs' polkit looks for it at this path.
+  extra-configuration-links."etc/pam.d/polkit-1".__assign = pam-finger;
+  targets.polkit-helper.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "polkit-helper-up" ''
+      #!${pkgs.runtimeShell} -e
+      PATH=${pkgs.busybox}/bin
+      new=/run/wrappers/bin/.polkit-agent-helper-1.tmp
+      mkdir -p /run/wrappers/bin
+      cp ${p.polkit.out}/lib/polkit-1/polkit-agent-helper-1 $new
+      chown root:root $new
+      chmod 4511 $new
+      mv -f $new /run/wrappers/bin/polkit-agent-helper-1
+    '';
   };
 }
 

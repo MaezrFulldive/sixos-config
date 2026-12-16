@@ -39,6 +39,7 @@ let
     qutebrowser = has-mixin "qutebrowser";
     touchscreen = has-mixin "touchscreen";
     keepassxc = has-mixin "apps";
+    fingerprint = has-mixin "fingerprint";
   };
 in
 assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attribute(s) ${toString idle-unknown}; it has ${toString (lib.attrNames idle-defaults)}";

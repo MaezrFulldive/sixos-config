@@ -13,6 +13,7 @@
 , qutebrowser        # the host uses the qutebrowser mixin
 , touchscreen        # the host uses the touchscreen mixin (mixins/touchscreen)
 , keepassxc          # the host uses the apps mixin (KeePassXC: the keyring then)
+, fingerprint        # the host uses the fingerprint mixin (KeePassXC takes a finger then)
 }:
 
 let
@@ -193,6 +194,22 @@ let
     mv -f "$ini.sixos-new" "$ini"
   '') settings);
 
+  # asks for your finger when KeePassXC wants it
+  sixos-finger-agent = p.stdenv.mkDerivation {
+    name = "sixos-finger-agent";
+    src = ./sixos-finger-agent.c;
+    dontUnpack = true;
+    nativeBuildInputs = [ p.pkg-config ];
+    buildInputs = with p; [ polkit libnotify ];
+    buildPhase = ''
+      $CC -O2 -Wall -o sixos-finger-agent $src \
+        $(pkg-config --cflags --libs polkit-agent-1 libnotify)
+    '';
+    installPhase = "install -Dm755 sixos-finger-agent $out/bin/sixos-finger-agent";
+  };
+
+  # Always start KeePassXC with this, or it can't ask for your finger. If it
+  # already runs, this only shows its window.
   sixos-secrets = p.writeShellApplication {
     name = "sixos-secrets";
     # p.keepassxc, because plain `keepassxc` is this file's true/false
@@ -204,6 +221,7 @@ let
       touch "$ini"
       ${apply-settings true keepassxc-enforced}
       ${apply-settings false keepassxc-defaults}
+      ${lib.optionalString fingerprint "${sixos-finger-agent}/bin/sixos-finger-agent &"}
       exec keepassxc "$@"
     '';
   };
@@ -214,7 +232,7 @@ let
       p.writeText "org.freedesktop.secrets.service" ''
         [D-BUS Service]
         Name=org.freedesktop.secrets
-        Exec=${p.keepassxc}/bin/keepassxc
+        Exec=${sixos-secrets}/bin/sixos-secrets
       '';
   };
 

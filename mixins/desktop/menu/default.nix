@@ -989,7 +989,7 @@ let
     # the window of the KeePassXC that is already running -- it is the
     # keyring, started with the session (`secrets` in ../session.nix), and a
     # second `keepassxc` raises the first rather than starting another
-    bind=SUPER+SHIFT,k,spawn,keepassxc
+    bind=SUPER+SHIFT,k,spawn,sixos-secrets
   '' + lib.optionalString laptop ''
 
     # the power profile (menu-laptop)
