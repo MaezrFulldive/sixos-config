@@ -149,8 +149,28 @@ These are the defaults. With `profiles.personal` many are different.
 | tap the top-left corner | draw a shape to run a command (teach it first: `sixos-hexecute-learn`) |
 
 Opening and saving files happens in **nnn**, a file manager in a terminal:
-arrows to move, Enter to pick, `q` to quit. File dialogs in other programs
-open it too.
+arrows to move, Enter to open or pick, `q` to quit, `?` for all the keys. File
+dialogs in other programs open it too.
+
+| key | |
+| --- | --- |
+| `;` then `p` | show the file you're on in a window beside it, pictures and videos too |
+| `P` | a smaller preview, inside nnn |
+| `;` then `o`, `c` or `f` | find a file and open it, find one and go there, or list what matches |
+| `Space`, then `p` or `v` | select files, then copy or move them here |
+| `Enter` on an archive | look inside, extract or mount it |
+| `c` | open a folder on another computer (ssh) or in cloud storage (rclone) |
+| `u` | unmount it again |
+
+To change its keys and bookmarks, write them in `~/.config/nnn/config`:
+
+```sh
+export NNN_BMS="d:$HOME/Documents;w:$HOME/work"    # b, then d or w
+export NNN_TRASH=1                                 # delete to the trash
+```
+
+The rest of its variables are in `man nnn`. With `profiles.personal` you get
+mine, from [`mixins/personal.nix`](../mixins/personal.nix).
 
 ## 5. Change the system
 

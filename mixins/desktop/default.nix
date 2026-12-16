@@ -81,6 +81,25 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
     group = "_video";
   };
 
+  # Lets you mount archives, ssh servers and cloud storage without being root
+  # (in nnn: ./nnn.nix). fusermount3 has to be setuid root, and libfuse looks
+  # for it at this path.
+  targets.fuse.__assign = host.six.mkOneshot {
+    up = pkgs.writeScript "fuse-up" ''
+      #!${pkgs.runtimeShell}
+      ${modprobe} fuse
+      PATH=${pkgs.busybox}/bin
+      new=/run/wrappers/bin/.fusermount3.tmp
+      mkdir -p /run/wrappers/bin
+      cp ${desktop-pkgs.fuse3}/bin/fusermount3 $new &&
+        chown root:root $new &&
+        chmod 4511 $new &&
+        mv -f $new /run/wrappers/bin/fusermount3
+      true
+    '';
+    passthru.after = [ host.targets.mounts.proc host.targets.mounts.sys ];
+  };
+
   # logind's job on other systems
   targets.run-user.__assign = host.six.mkOneshot {
     up = pkgs.writeScript "run-user-up" ''

@@ -28,6 +28,8 @@ let
     else if qutebrowser then { command = "qutebrowser"; desktop-file = "org.qutebrowser.qutebrowser.desktop"; }
     else null;
 
+  nnn = import ./nnn.nix { inherit lib p; };
+
   # A fixed path, the one programs try when DBUS_SESSION_BUS_ADDRESS isn't
   # set. So a program started from tty2 or inside a sandbox finds the same
   # bus.
@@ -439,7 +441,7 @@ let
     text = ''
       #!${p.bashInteractive}/bin/bash
       set -euo pipefail
-      export PATH=${lib.makeBinPath (with p; [ nnn bashInteractive coreutils ])}
+      export PATH=${lib.makeBinPath [ nnn p.bashInteractive p.coreutils ]}
       directory=$2 save=$3 path=$4 out=$5
 
       # Where nnn was when it quit: it writes  cd '/the/folder'  to
@@ -670,6 +672,9 @@ let
     # this file (and a bind of yours after that line still wins).
     source=/etc/mango/menu.conf
 
+    # nnn's preview opens without taking the focus from nnn
+    windowrule=isopensilent:1,appid:nnn-preview
+
     # the keyboard (settings.keyboard-layout, keyboard-variant)
     xkb_rules_layout=${keyboard.layout}
     xkb_rules_variant=${keyboard.variant}
@@ -740,7 +745,7 @@ let
       Name=Files
       GenericName=File Manager
       Comment=Browse files with nnn
-      Exec=${p.foot}/bin/foot --title=files ${p.nnn}/bin/nnn %f
+      Exec=${p.foot}/bin/foot --title=files ${nnn}/bin/nnn %f
       Icon=nnn
       Terminal=false
       MimeType=inode/directory;
@@ -753,6 +758,15 @@ let
     "etc/xdg/mimeapps.list" = p.writeText "mimeapps.list" (''
       [Default Applications]
       inode/directory=sixos-files.desktop
+      image/png=imv-dir.desktop
+      image/jpeg=imv-dir.desktop
+      image/gif=imv-dir.desktop
+      image/webp=imv-dir.desktop
+      image/bmp=imv-dir.desktop
+      image/tiff=imv-dir.desktop
+      image/svg+xml=imv-dir.desktop
+      image/avif=imv-dir.desktop
+      image/heif=imv-dir.desktop
     '' + lib.optionalString (browser != null) ''
       x-scheme-handler/http=${browser.desktop-file}
       x-scheme-handler/https=${browser.desktop-file}
@@ -779,6 +793,7 @@ in
     mango
     sixos-screenshot
     sixos-portal-choose   # which screen or window to share (instantmenu + slurp)
+    nnn                   # the file manager, and the file picker (`sixos-filechooser`)
   ] ++ lib.optionals keepassxc [
     sixos-secrets       # KeePassXC, with the settings the Secret Service needs
     secrets-service     # ... and what starts it when something asks for a secret
@@ -788,7 +803,8 @@ in
     xdg-desktop-portal xdpw
     xdg-desktop-portal-termfilechooser   # the FileChooser portal, answered by nnn
     xdg-desktop-portal-luminous          # Settings (light/dark), Access, RemoteDesktop
-    nnn                     # the file manager, and the file picker (`sixos-filechooser`)
+    imv                     # shows pictures
+    trash-cli               # trash-restore, trash-empty: what nnn threw away
     xdg-user-dirs           # ~/Documents, ~/Downloads, ~/Projects ... (`mango-session` below)
     pipewire wireplumber    # sound; `wpctl status` shows the devices
     wl-clipboard            # wl-copy, wl-paste

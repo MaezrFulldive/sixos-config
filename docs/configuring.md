@@ -45,7 +45,7 @@ Order matters: if two mixins set the same thing, the later one wins. So
 | `network` | Wi-Fi and wired networks |
 | `rescue-tools` | enough to repair the machine from its console |
 | `sound` | makes the sound cards work |
-| `desktop` | the login screen, mango, the menu, screenshots, notifications |
+| `desktop` | the login screen, mango, the menu, files (nnn), screenshots, notifications |
 | `touchscreen` | an on-screen keyboard and gestures |
 | `fingerprint` | log in and unlock with a finger |
 | `apps` | KeePassXC |
@@ -58,7 +58,7 @@ Order matters: if two mixins set the same thing, the later one wins. So
 | `zsh` | zsh as your login shell |
 | `sshd` | log in from another machine, with a key |
 | `dotfiles` | links the config files in `dotfiles/` into `~/.config` |
-| `personal` | my shell and login screen |
+| `personal` | my shell, nnn keys and login screen |
 
 ## Settings
 
