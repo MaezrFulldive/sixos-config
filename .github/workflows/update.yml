@@ -1,14 +1,7 @@
 name: Update pins
 
-# Every Monday: move pins.json (and the table in README.md) to the newest
-# sixos commit and the newest commit of the pinned NixOS release, run the
-# full VM test (sixos-laptop's), and push the update to main only if the
-# test passes.  If it
-# fails, the update is pushed to a branch and an issue is opened instead.
-#
-# When a newer NixOS release (nixos-YY.MM) exists, a pull request switching
-# to it is opened, with the test result in its description.  Release
-# upgrades are never merged automatically.
+# Every Monday: update the pins, run the tests, and push to main if they pass.
+# If not, open an issue. A new NixOS release gets a pull request instead.
 on:
   schedule:
     - cron: "17 5 * * 1"

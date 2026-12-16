@@ -1,7 +1,5 @@
-# sshd, so another machine can log in as root (with the key given to the
-# installer's --ssh-key, in /root/.ssh/authorized_keys) and push updates
-# (docs/multiple-machines.md).  Key logins only, never passwords.  It adds
-# one package to compile: sixos's sshd service builds its own openssh.
+# Log in as root from another machine, with a key only
+# (/root/.ssh/authorized_keys). Compiles its own openssh.
 { host, ... }:
 
 {

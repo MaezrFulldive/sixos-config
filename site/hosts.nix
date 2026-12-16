@@ -1,8 +1,5 @@
-# The machines: one file per machine in hosts/ (../hosts, or the test's own
-# directory), named after it.  A host file is { settings, mixins }, made into
-# a sixos host by lib/make-host.nix.  (One that is a function instead is
-# taken as it is: a sixos host overlay, host-final: host-prev: ..., for a
-# machine written from scratch.)
+# One machine per file in hosts/. A file can also be a plain sixos host (a
+# function of host-final and host-prev) instead of settings and mixins.
 args@{ lib, hosts-dir, make-host, ... }:
 
 lib.mapAttrs'

@@ -1,5 +1,4 @@
-# wpa_supplicant without a config file: NetworkManager tells it, over the
-# D-Bus system bus, which Wi-Fi interfaces to use and which network to join.
+# wpa_supplicant, controlled by NetworkManager over D-Bus.
 { lib, pkgs, six, targets
 , package ? (import ../../../lib/sources.nix).desktop-pkgs.wpa_supplicant
 , after ? [ ]    # the D-Bus system bus

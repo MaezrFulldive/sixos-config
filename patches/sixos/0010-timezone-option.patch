@@ -1,0 +1,38 @@
+--- a/mkConfiguration/default.nix
++++ b/mkConfiguration/default.nix
+@@ -135,10 +135,14 @@
+       ])} $out/six/s6-rc/db ${source}
+   '');
+ 
+-  s6-linux-init-cpio = (pkgs.callPackage ./s6-linux-init.nix { }).override {
++  s6-linux-init-cpio = (pkgs.callPackage ./s6-linux-init.nix { }).override ({
+     inherit early-getty;
+     initial-path = "/run/current-system/sw/bin";
+-  };
++  } // lib.optionalAttrs (boot ? timezone) {
++    # { TZ = "Europe/Berlin"; TZDIR = "/etc/zoneinfo"; }
++    default-timezone = boot.timezone.TZ;
++    timezone-dir = boot.timezone.TZDIR or null;
++  });
+ 
+   # We need to provide the kernel (via /proc/sys/kernel/modprobe) the path to a
+   # single executable that it can spawn, *without additional arguments* in
+--- a/mkConfiguration/s6-linux-init.nix
++++ b/mkConfiguration/s6-linux-init.nix
+@@ -19,6 +19,7 @@
+ , pkgsBuildHost
+ 
+ , default-timezone ? "MST7"  # Arizona Time (UTC-7 year-round); see `man tzset` for syntax
++, timezone-dir ? null  # where the zones a name in default-timezone refers to are (TZDIR)
+ 
+ # if non-null, this binary will be executed on the primary kernel console
+ , early-getty ? null
+@@ -145,6 +146,8 @@
+       "-e" "TZ=${default-timezone}"
+       # FIXME -e LOCALE_ARCHIVE=/run/current-system/sw/lib/locale/locale-archive
+       # FIXME -e LANG=C.UTF-8
++    ] ++ lib.optionals (timezone-dir != null) [
++      "-e" "TZDIR=${timezone-dir}"
+     ] ++ [
+       "basedir"
+     ]);

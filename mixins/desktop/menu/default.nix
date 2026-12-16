@@ -1,68 +1,13 @@
-# The menu and everything made of it, part of the `desktop` mixin (it is
-# wired up in ../default.nix).  instantmenu reads items on stdin and prints
-# the chosen one on stdout, like dmenu, and draws itself on mango through
-# wlr-layer-shell -- no XWayland, no toolkit.  It is the only menu here: the
-# launcher, the clipboard history and everything below go through it, and
-# rofi is gone.
-#
-# The utilities, each a program of its own, so they also work from a terminal
-# (and `sixos-menu` is the menu that lists them all):
-#
-#   sixos-menu            every utility below, in one menu          Super+A
-#   sixos-launcher        the .desktop programs, best-used first    Alt+Space
-#   sixos-run             a program on PATH, by name
-#   sixos-open [FILE]     open a file with a program you pick       Super+Shift+O
-#   sixos-clipboard       an older clipboard entry (cliphist)       Super+V
-#   sixos-emoji           an emoji: copied, and typed into the      Super+E
-#                         window that had the keyboard
-#   sixos-emoji kaomoji   the same for ¯\_(ツ)_/¯ (./kaomoji.txt)   Super+Shift+E
-#   sixos-pass            a KeePassXC entry's password, on the      Super+K
-#                         clipboard for 45 seconds (only on a host
-#                         with the `apps` mixin, which has KeePassXC).
-#                         Super+Shift+K raises KeePassXC's own window --
-#                         it is also the keyring (../session.nix)
-#   sixos-windows         jump to a window, hidden ones included,   Super+W
-#                         and send one to the scratchpad
-#   sixos-layout          save which workspace every window is on   Super+S
-#                         under a name, and put it back later
-#   sixos-brightness      the backlight, as a slider you drag       Super+F2
-#   sixos-volume          the default sink's volume, the same way   Super+F3
-#   sixos-tint            how red the screen is, the same way       Super+F4
-#                         (all three are `instantmenu slide`; the
-#                         bare XF86 keys still step brightness and
-#                         volume without opening anything)
-#   sixos-session         lock, log out, suspend, reboot, power     Super+X
-#                         off (the last three through doas, in
-#                         `sixos-power-do`)
-#   sixos-lock            the screen locker (swaylock)              Super+Shift+X
-#   sixos-power-profile   performance / balanced / power saver,     Super+B
-#                         and what the battery is doing (laptops
-#                         only: `menu-laptop` below)
-#   sixos-idle            started by mango: locks the screen and
-#                         turns the screens off when you stop using
-#                         the machine (`menu-idle` below)
-#   sixos-desktop         what reads .desktop files for the three
-#                         utilities that need them
-#                         (./desktop-entries.awk)
-#
-# The keys are in /etc/mango/menu.conf (below), which /etc/mango/sixos.conf
-# `source=`s, so your own ~/.config/mango/config.conf gets them through the
-# same chain -- and a bind of your own after that `source=` line wins, which
-# is how dotfiles/mango/config.conf keeps Super+V for something else.
-#
-# Settings (hosts/<name>.nix), all of them read in ../default.nix:
-#   menu-laptop     the utilities only a laptop wants: the power profile
-#                   menu, and the target that lets you change it without
-#                   being root.  true by default; `menu-laptop = false;`
-#                   leaves them out of a desktop, which then has no Super+B
-#                   and no power profile entry in `sixos-menu`.
-#   menu-idle       when the screen locks and when the screens turn off, in
-#                   minutes: { lock = 10; screen-off = 12; }.  0 for either
-#                   turns that one off; with both 0, mango doesn't start
-#                   sixos-idle at all.
-#   menu-keepassxc-database
-#                   which .kdbx `sixos-pass` opens.  Unset, it takes the
-#                   first one it finds under your home directory.
+# The menu (Super+A) and everything in it. Each entry is a small program of
+# its own that you can also run in a terminal:
+#   sixos-launcher, sixos-run, sixos-open      start a program, open a file
+#   sixos-clipboard, sixos-emoji, sixos-pass   copy something
+#   sixos-windows, sixos-layout                find and arrange windows
+#   sixos-brightness, sixos-volume, sixos-tint sliders
+#   sixos-session, sixos-lock, sixos-idle      lock, log out, power off
+#   sixos-power-profile                        laptops only
+# The keys are at the end of this file. The menu itself is instantmenu, which
+# works like dmenu: items in, choice out.
 { lib
 , p                     # desktop-pkgs
 , instantmenu           # ../packages.nix's instantmenu 5.2.4
@@ -75,23 +20,15 @@
 }:
 
 let
-  # Where sixos-power-do looks for itself when it needs to be root: doas
-  # compares the command it is given with the `cmd` in its rules letter for
-  # letter (it doesn't resolve the path), so the rules below and the script
-  # have to name the same one, and /run/current-system/sw/bin/<name> is the
-  # one that doesn't change with every rebuild.
+  # doas compares this path with its rules literally, so both use this one,
+  # which doesn't change when the system is rebuilt.
   sw-bin = "/run/current-system/sw/bin";
 
   idle-on = idle.lock > 0 || idle.screen-off > 0;
 
-  ##########################################################################
-  # The lists that don't change until the next rebuild, built once, here
-  ##########################################################################
+  # --- Lists built once, at build time ---
 
-  # Unicode's list of every emoji with its name, turned into menu items at
-  # build time instead of each time the menu opens (./emoji-items.awk says
-  # what an item looks like and what is left out).  The file is pinned like
-  # any other source; it changes once a year, with a new Unicode version.
+  # Unicode's own list of every emoji
   emoji-test = p.fetchurl {
     url = "https://unicode.org/Public/emoji/16.0/emoji-test.txt";
     hash = "sha256-JPDFNOhs8ULiSWlT6PDkaj5wI5KRHt3NKcbM7YUTlpc=";
@@ -107,10 +44,6 @@ let
     test -s $out
   '';
 
-  # The menus whose items are the same every time are files in the store as
-  # well, rather than here-documents inside the scripts: the item markup is
-  # easier to read on its own, and a blank line from an `optionalString`
-  # can't turn into an empty item.
   menu-items = p.writeText "sixos-menu-items" (lib.concatStringsSep "\n" ([
     "{heading blue icon=codrocket} Programs"
     ''{icon=codrocket value=launcher match="apps desktop drun start"} Launcher''
@@ -151,17 +84,10 @@ let
     {icon=faleaf value=power-saver match="battery quiet slow"} Power saver
   '';
 
-  ##########################################################################
-  # The .desktop files: one program reads them, three utilities use it
-  ##########################################################################
+  # --- Starting programs ---
 
-  # `sixos-desktop list` writes one tab-separated line per program in
-  # XDG_DATA_DIRS (./desktop-entries.awk says which fields), and
+  # `sixos-desktop list` prints every installed program, one per line;
   # `sixos-desktop exec FILE [ARG]` starts one.
-  #
-  # The alternative was nixpkgs' `dex`, which starts a .desktop file but
-  # cannot list them, cannot open a file with one, and would need `--term`
-  # on a system whose terminal is not x-terminal-emulator anyway.
   sixos-desktop = p.writeShellApplication {
     name = "sixos-desktop";
     runtimeInputs = with p; [ gawk findutils coreutils gnused util-linux ];
@@ -230,14 +156,8 @@ let
     '';
   };
 
-  ##########################################################################
-  # Starting programs
-  ##########################################################################
 
-  # The launcher: every .desktop program, the ones you pick most often at
-  # the top (--frecency-cache keeps that count in ~/.cache/instantmenu).
-  # Typing something that matches nothing is refused (-r): sixos-run is for
-  # programs that have no .desktop file.
+  # every program with a menu entry, the ones you use most first
   sixos-launcher = p.writeShellApplication {
     name = "sixos-launcher";
     runtimeInputs = with p; [ gawk ] ++ [ instantmenu sixos-desktop ];
@@ -268,8 +188,7 @@ let
     '';
   };
 
-  # Any program on PATH, by name, for the ones with no .desktop file.
-  # instantmenu_path, which lists them, comes with instantmenu.
+  # any program on PATH, by name
   sixos-run = p.writeShellApplication {
     name = "sixos-run";
     runtimeInputs = with p; [ coreutils util-linux ] ++ [ instantmenu ];
@@ -280,10 +199,7 @@ let
     '';
   };
 
-  # Open a file with a program you pick: the ones that say they handle the
-  # file's type first, then everything else.  With no argument it asks for a
-  # path; `sixos-open ~/x.png` from a terminal, or a file manager calling
-  # it, is the other way in.
+  # Open a file with a program you pick, the suitable ones first.
   sixos-open = p.writeShellApplication {
     name = "sixos-open";
     runtimeInputs = with p; [ gawk file xdg-utils libnotify ] ++ [ instantmenu sixos-desktop ];
@@ -344,13 +260,8 @@ let
     '';
   };
 
-  ##########################################################################
-  # Text: the clipboard, emoji, kaomoji, passwords
-  ##########################################################################
+  # --- Clipboard, emoji, passwords ---
 
-  # An older clipboard entry.  cliphist stores every copy (the two
-  # `wl-paste --watch` lines in ../session.nix) and decodes an entry back to
-  # exactly what was copied, images included.
   sixos-clipboard = p.writeShellApplication {
     name = "sixos-clipboard";
     runtimeInputs = with p; [ cliphist wl-clipboard ] ++ [ instantmenu ];
@@ -361,11 +272,8 @@ let
     '';
   };
 
-  # An emoji or a kaomoji: it is copied and typed into whatever window had
-  # the keyboard (wtype), which is nearly always what you want; Alt+C only
-  # copies.  The items are made at build time (./emoji-items.awk,
-  # ./kaomoji-items.awk) and the frecency cache keeps the ones you use at
-  # the top of the list.
+  # Copies the emoji and types it into the window you were in. Alt+C only
+  # copies.
   sixos-emoji = p.writeShellApplication {
     name = "sixos-emoji";
     runtimeInputs = with p; [ wl-clipboard wtype libnotify gnused ] ++ [ instantmenu ];
@@ -396,19 +304,12 @@ let
     '';
   };
 
-  # A password out of KeePassXC without opening it: pick the entry, the
-  # password goes to the clipboard for 45 seconds (Alt+U copies the user
-  # name instead).  keepassxc-cli reads the database password on stdin when
-  # stdin is not a terminal, which is what lets the menu ask for it.
-  #
-  # Only part of the menu on a host that has KeePassXC (the `apps` mixin).
-  # The frecency cache keeps the entries you ask for most at the top of the
-  # list; what it holds in ~/.cache/instantmenu is their names, never a
-  # password (instantmenu records no password input at all).
+  # Copies a password from KeePassXC for 45 seconds. Alt+U copies the user
+  # name instead.
   sixos-pass = p.writeShellApplication {
     name = "sixos-pass";
-    # p.keepassxc, not `with p; [ keepassxc ... ]`: the argument of that name
-    # is this mixin's "the host has KeePassXC" and would shadow the package.
+    # p.keepassxc, because plain `keepassxc` is this file's true/false
+    # argument
     runtimeInputs = [ p.keepassxc instantmenu ] ++ (with p; [
       wl-clipboard cliphist libnotify coreutils findutils gnugrep gnused
     ]);
@@ -472,15 +373,9 @@ let
     '';
   };
 
-  ##########################################################################
-  # Windows: jumping to one, the scratchpad, saved layouts
-  ##########################################################################
+  # --- Windows ---
 
-  # Every window, the hidden ones included, and what to do with them.  mango
-  # answers `mmsg get all-clients` with the whole list as JSON; `dispatch
-  # focusid client,<id>` brings one back, out of the scratchpad if that is
-  # where it is (mango's own restore_minimized always takes the last one
-  # hidden, whichever one you ask for).
+  # every window, including hidden ones
   sixos-windows = p.writeShellApplication {
     name = "sixos-windows";
     runtimeInputs = with p; [ jq ] ++ [ instantmenu mangowc ];
@@ -523,19 +418,12 @@ let
     '';
   };
 
-  # Window layouts: save which workspace every window is on -- and where the
-  # floating ones sit, and which mango layout each workspace uses -- under a
-  # name, and put it all back later, starting the programs that aren't
-  # running if their .desktop file can be found.
-  #
-  # A layout is a file of tab-separated lines in
-  # ~/.local/share/sixos/layouts/<name>:
-  #
+  # Saves which windows are where and puts them back later, starting what
+  # isn't running. A layout is a plain text file you can edit, in
+  # ~/.local/share/sixos/layouts, with tab-separated lines:
   #   active  <tag>
   #   layout  <tag>  <mango layout name>
-  #   client  <tag>  <appid>  float|tile  <x>  <y>  <width>  <height>  <.desktop file or ->
-  #
-  # so a layout can be read, edited by hand and kept with your dotfiles.
+  #   client  <tag>  <appid>  float|tile  <x> <y> <width> <height>  <.desktop file or ->
   sixos-layout = p.writeShellApplication {
     name = "sixos-layout";
     runtimeInputs = with p; [ jq gawk coreutils findutils gnugrep gnused libnotify ]
@@ -734,25 +622,11 @@ let
     '';
   };
 
-  ##########################################################################
-  # The sliders: brightness, volume, tint
-  ##########################################################################
+  # --- Sliders ---
 
-  # `instantmenu slide` draws a bar instead of a list: drag it, or use the
-  # arrow keys (with Shift for bigger steps -- patches/instantmenu/0002), and
-  # --command runs on every change so the screen or the speakers follow the
-  # bar live.  There is nothing to confirm -- Return and
-  # Escape both just close it -- and each one opens on the value that is
-  # already set, so opening a slider never changes anything by itself.
-  #
-  # The font and the colours come from dotfiles/instantmenu/config.toml,
-  # like every other utility here; slide mode reads the same file.
+  # Changes apply while you drag; Return and Escape both just close the bar.
 
-  # The backlight.  `brightnessctl -m` is its machine-readable form:
-  # name,class,current,percent,max -- so field 4 is the percentage, with the
-  # % still attached.  The floor is 1 rather than 0 because a slider that
-  # can switch the screen off is a slider you cannot find your way back from
-  # (members of _video may write it -- ../default.nix).
+  # Stops at 1%, so you can't slide the screen off and lose the slider.
   sixos-brightness = p.writeShellApplication {
     name = "sixos-brightness";
     runtimeInputs = with p; [ brightnessctl gawk ] ++ [ instantmenu ];
@@ -763,10 +637,7 @@ let
     '';
   };
 
-  # The default sink.  `-l 1.5` and the 150 ceiling are the same limit the
-  # XF86 volume keys use in ../session.nix, so the key and the slider cannot
-  # disagree about how loud is too loud.  `wpctl get-volume` prints
-  # "Volume: 0.65" (and " [MUTED]" after it, which is ignored here).
+  # up to 150%, like the volume keys
   sixos-volume = p.writeShellApplication {
     name = "sixos-volume";
     runtimeInputs = with p; [ wireplumber gawk ] ++ [ instantmenu ];
@@ -777,23 +648,8 @@ let
     '';
   };
 
-  # How red the screen is, in kelvin: 6500 is neutral and lower is warmer.
-  #
-  # This one needs a program that stays running.  mango hands out gamma
-  # through wlr-gamma-control, and wlroots puts the original ramps back the
-  # moment the client that set them disconnects -- so the usual one-shot
-  # (`gammastep -O`) would set the colour and undo it on the way out.
-  # wl-gammarelay-rs is the shape that fits: it holds the ramps and takes
-  # new values over D-Bus, which also means dragging the slider retunes the
-  # running daemon instead of restarting anything, so there is no flicker.
-  #
-  # It is started here rather than with the session (../session.nix) so a
-  # machine whose tint is never touched never runs it; once started it stays,
-  # which is the point -- the colour has to outlive the slider.
-  #
-  # dbus-send rather than busctl: there is no systemd on this host.  Without
-  # --print-reply it sends a *signal* unless told otherwise, which the daemon
-  # ignores and nothing reports; hence the --type below.
+  # Colour temperature; 6500 is neutral. The tint lasts only as long as the
+  # program that set it, so this leaves wl-gammarelay-rs running.
   sixos-tint = p.writeShellApplication {
     name = "sixos-tint";
     runtimeInputs = with p; [ wl-gammarelay-rs dbus gawk coreutils ] ++ [ instantmenu ];
@@ -821,18 +677,10 @@ let
     '';
   };
 
-  ##########################################################################
-  # The session: locking, idling, and the three things that need root
-  ##########################################################################
+  # --- Locking and power ---
 
-  # The screen locker.  It needs /etc/pam.d/swaylock (../default.nix writes
-  # it) and the pam-helpers target's unix_chkpwd, like everything else here
-  # that checks your password.  The colours are dotfiles/mango's.
-  #
-  # --ignore-empty-password makes Enter on an empty field do nothing at all:
-  # swaylock never calls PAM.  That is what you want when there is only a
-  # password to check, and exactly what you don't with a fingerprint reader,
-  # where the empty password is how you ask for it (../../fingerprint.nix).
+  # swaylock. With a fingerprint reader, an empty password has to reach PAM,
+  # because that's how you ask for the reader.
   sixos-lock = p.writeShellApplication {
     name = "sixos-lock";
     runtimeInputs = (with p; [ swaylock procps ]) ++ lib.optional keepassxc p.keepassxc;
@@ -860,16 +708,9 @@ let
     '';
   };
 
-  # Started by mango (`exec-once=sixos-idle`, below) on a host that asks for
-  # either timeout: swayidle locks the screen and turns the screens off
-  # after `menu-idle` minutes of nothing happening.  mango implements both
-  # protocols this needs -- ext-idle-notify, which tells swayidle you have
-  # stopped, and wlr-output-power-management, which is how wlopm turns a
-  # screen off and on again.
-  #
-  # before-sleep is not here: it works through logind's PrepareForSleep
-  # signal and there is no logind, so `sixos-session` locks the screen
-  # itself before it suspends.
+  # Locks and blanks the screen when you're away (`menu-idle`). It can't react
+  # to suspend, because there's no logind to announce it, so sixos-session
+  # locks first.
   sixos-idle = p.writeShellApplication {
     name = "sixos-idle";
     runtimeInputs = with p; [ swayidle wlopm procps ] ++ [ sixos-lock ];
@@ -887,11 +728,8 @@ let
     '';
   };
 
-  # Power off, reboot and suspend: the three things in the menu that need
-  # root, because s6's shutdown fifo and /sys/power/state are root's alone.
-  # The script asks doas for itself when it isn't root, and ../default.nix
-  # adds one doas rule per action -- `permit nopass`, since ly's F1 and F2
-  # already power the machine off and reboot it without a password.
+  # The three things here that need root. doas allows exactly these three
+  # without a password, since the login screen's F1 and F2 do too.
   sixos-power-do = p.writeShellApplication {
     name = "sixos-power-do";
     runtimeInputs = with p; [ doas coreutils ];
@@ -918,8 +756,6 @@ let
     '';
   };
 
-  # Lock, log out, suspend, reboot, power off.  The three that can't be
-  # taken back ask again first.
   sixos-session = p.writeShellApplication {
     name = "sixos-session";
     runtimeInputs = with p; [ coreutils ]
@@ -946,24 +782,10 @@ let
     '';
   };
 
-  ##########################################################################
-  # The laptop-only utilities (menu-laptop)
-  ##########################################################################
+  # --- Laptops only (menu-laptop) ---
 
-  # How hard the CPU is allowed to work: three profiles, like any other
-  # desktop's power menu, out of what the kernel offers here.
-  #
-  #   /sys/firmware/acpi/platform_profile       the firmware's own (newer
-  #                                             ThinkPads; the X280 has none)
-  #   .../cpufreq/scaling_governor              performance or powersave
-  #   .../cpufreq/energy_performance_preference intel_pstate's hint, which
-  #                                             is what actually decides how
-  #                                             freely it turbos
-  #
-  # The power-profile target in ../default.nix is what makes those files
-  # writable by _video, so none of this needs root.  There is no
-  # power-profiles-daemon here: it wants logind and polkit, and this is
-  # three sysfs writes.
+  # Performance, balanced or power saver: writes to whichever of the kernel's
+  # three power settings this machine has. ../default.nix makes them writable.
   sixos-power-profile = p.writeShellApplication {
     name = "sixos-power-profile";
     runtimeInputs = with p; [ coreutils libnotify ] ++ [ instantmenu ];
@@ -1062,9 +884,7 @@ let
     '';
   };
 
-  ##########################################################################
-  # The menu that lists all of them
-  ##########################################################################
+  # --- The menu that lists all of these ---
 
   sixos-menu = p.writeShellApplication {
     name = "sixos-menu";
@@ -1102,7 +922,6 @@ let
     '';
   };
 
-  ##########################################################################
 
   utilities = [
     instantmenu          # the menu itself, and `instantmenu_run`
@@ -1126,8 +945,7 @@ let
   ++ lib.optional keepassxc sixos-pass
   ++ lib.optional laptop sixos-power-profile;
 
-  # /etc/mango/menu.conf: the keys, and the two lines that make the menu open
-  # and close the way the rest of mango's layers do.
+  # The keys. Your own ~/.config/mango/config.conf can override any of them.
   menu-conf = p.writeText "mango-menu.conf" (''
     # Added by sixos-config (mixins/desktop/menu), through the `source=` line
     # in /etc/mango/sixos.conf.  A bind of your own, in a config that
@@ -1184,8 +1002,7 @@ let
     exec-once=sixos-idle
   '');
 
-  # One rule per action, each with its argument spelled out: `cmd` on its own
-  # would let the script be run with any argument at all.
+  # one rule per action, so the script can't be run with anything else
   doas-rules = map
     (action: "permit nopass :wheel cmd ${sw-bin}/sixos-power-do args ${action}")
     [ "poweroff" "reboot" "suspend" ];

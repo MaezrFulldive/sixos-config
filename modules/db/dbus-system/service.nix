@@ -1,13 +1,5 @@
-# The D-Bus *system* bus (/run/dbus/system_bus_socket).  NetworkManager and
-# wpa_supplicant talk over it; so do bluez, upower, udisks and friends, if you
-# add them.
-#
-# Differences from a systemd distribution:
-#   - no bus activation: every service on the bus is an s6 service of its own
-#     (listed in `after` of the service that needs it)
-#   - it runs as root: sixos has no `messagebus` user
-#   - only the policies of `packages` are loaded (their share/dbus-1/system.d),
-#     so the bus can't be opened up by whatever happens to be installed
+# The D-Bus system bus. Unlike elsewhere, it doesn't start programs on demand
+# (each is an s6 service), and only the packages in `packages` may add rules.
 { lib, pkgs, six, targets
 , package ? (import ../../../lib/sources.nix).desktop-pkgs.dbus
 , packages ? [ ]   # e.g. [ networkmanager wpa_supplicant ]

@@ -1,14 +1,10 @@
-# qutebrowser (needs the desktop mixin), with mpv + yt-dlp for videos,
-# GStreamer, spell checking and its PDF viewer.  The default browser if
-# there is no Firefox.  It can't play DRM-protected streams.
+# qutebrowser, with mpv and yt-dlp for videos. It can't play DRM streams.
 { desktop-pkgs, ... }:
 
 let
   p = desktop-pkgs;
 
-  # qutebrowser with spell-checking dictionaries (turn them on with
-  # `:set spellcheck.languages '["en-US"]'`).  Its PDF viewer (pdf.js) and ad
-  # blocker are already part of nixpkgs' qutebrowser.
+  # with spell checking: `:set spellcheck.languages '["en-US"]'`
   qutebrowser = p.symlinkJoin {
     name = "qutebrowser-with-dictionaries";
     paths = [ p.qutebrowser ];
