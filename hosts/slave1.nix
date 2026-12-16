@@ -28,6 +28,7 @@
 
     packages = pkgs: with pkgs; [
       bat
+      senpai   # IRC in the terminal
     ];
   };
 
