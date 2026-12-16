@@ -4,6 +4,7 @@
     scripts/update-pins.py                    # newest commits on the pinned branches
     scripts/update-pins.py --release nixos-26.11   # also switch NixOS release
     scripts/update-pins.py --check-new-release     # only print a newer release branch, if any
+    scripts/update-pins.py --discord-phoenix       # only Discord Phoenix (the rest leaves it alone)
 
 Needs `git` and `nix-prefetch-url`.  .github/workflows/update.yml runs this
 every week, runs the tests, and commits the result only if they pass.
@@ -25,10 +26,10 @@ README = os.path.join(ROOT, "README.md")
 OWN_REPOS = {
     "thinkpadx280-fprintd": "fingerprint driver (mixins/fingerprint.nix)",
     "septabee-nix": "Septabee (mixins/art/default.nix)",
-    "discord-phoenix-nix": "Discord Phoenix (mixins/discord-phoenix.nix)",
-    "discord-phoenix-patcher": "DiscordPhoenixPatcher (mixins/discord-phoenix.nix)",
     "zsh-helix-mode": "zsh-helix-mode (mixins/personal.nix)",
 }
+
+PATCHER = "discord-phoenix-patcher"
 
 
 def sh(*cmd):
@@ -62,6 +63,20 @@ def claude_code_release(url, channel):
     """The version upstream publishes on this release channel (latest, stable)."""
     with urllib.request.urlopen(f"{url}/{channel}", timeout=60) as r:
         return r.read().decode().strip()
+
+
+def discord_phoenix_release():
+    """Discord's newest Phoenix build, from the manifest the patcher uses too."""
+    req = urllib.request.Request(
+        "https://updates.discord.com/distributions/phoenix/manifests/latest"
+        "?channel=development&platform=linux&arch=x64", headers={"User-Agent": "curl/8"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        full = json.load(r)["full"]
+    version = ".".join(str(int(n)) for n in full["host_version"])
+    url = f"https://development.dl2.discordapp.net/distro/phoenix/development/linux/x64/{version}/full.distro"
+    if full["url"] != url or not re.fullmatch(r"[0-9a-f]{64}", full["package_sha256"]):
+        sys.exit(f"unexpected Discord Phoenix manifest: {full}")
+    return {"version": version, "url": url, "sha256": full["package_sha256"]}
 
 
 def newest_release(url):
@@ -115,7 +130,8 @@ def update_readme(pins):
         f"| Claude Code (mixins/dev.nix) | [downloads.claude.ai]"
         f"({cc['url']}/{cc['version']}/{cc['manifest']}) `{cc['channel']}` "
         f"| `{cc['version']}` |")
-    for key, label in OWN_REPOS.items():
+    rows.append(f"| Discord Phoenix, unofficial (mixins/discord-phoenix.nix) | Discord | `{pins['discord-phoenix']['version']}` |")
+    for key, label in {**OWN_REPOS, PATCHER: "patcher for Discord Phoenix"}.items():
         r = pins[key]
         rows.append(
             f"| {label} | [{r['url'].split('//')[1]}]({r['url']}) `{r['branch']}` "
@@ -129,11 +145,69 @@ def update_readme(pins):
     open(README, "w").write(new)
 
 
+def update_repos(pins, keys, changes):
+    for key in keys:
+        r = pins[key]
+        rev = branch_head(r["url"], r["branch"])
+        if rev != r["rev"]:
+            changes.append(f"{key}: {r['rev'][:12]} -> {rev[:12]} "
+                           f"({r['url']}/compare/{r['rev']}...{rev})")
+            r["rev"] = rev
+            r["sha256"] = prefetch_tarball(f"{r['url']}/archive/{rev}.tar.gz")
+
+
+def update_all(pins, release, changes):
+    d = pins["nixpkgs-desktop"]
+
+    # sixos
+    s = pins["sixos"]
+    rev = branch_head(s["url"], s["branch"])
+    if rev != s["rev"]:
+        changes.append(f"sixos: {s['rev'][:12]} -> {rev[:12]} ({s['url']}/compare/{s['rev']}...{rev})")
+        s["rev"] = rev
+        s["sha256"] = prefetch_tarball(f"{s['url']}/archive/{rev}.tar.gz")
+        base = sixos_base_nixpkgs(s["url"], rev)
+        if base != pins["nixpkgs-base"]:
+            changes.append(f"base nixpkgs (as pinned by sixos): {base['url']}")
+            pins["nixpkgs-base"] = base
+
+    # nixpkgs for the kernel and desktop
+    if release and release != d["branch"]:
+        changes.append(f"nixpkgs-desktop: branch {d['branch']} -> {release}")
+        d["branch"] = release
+    rev = branch_head(d["url"], d["branch"])
+    if rev != d["rev"]:
+        changes.append(f"nixpkgs-desktop ({d['branch']}): {d['rev'][:12]} -> {rev[:12]} "
+                       f"({d['url']}/compare/{d['rev']}...{rev})")
+        d["rev"] = rev
+        d["sha256"] = prefetch_tarball(f"{d['url']}/archive/{rev}.tar.gz")
+
+    # from Claude's own releases; nixpkgs lags behind
+    c = pins["claude-code"]
+    version = claude_code_release(c["url"], c["channel"])
+    if version != c["version"]:
+        changes.append(f"claude-code ({c['channel']}): {c['version']} -> {version}")
+        c["version"] = version
+        c["sha256"] = prefetch_file(f"{c['url']}/{version}/{c['manifest']}")
+
+    update_repos(pins, OWN_REPOS, changes)
+
+
+def update_discord_phoenix(pins, changes):
+    new, old = discord_phoenix_release(), pins["discord-phoenix"]
+    if new != old:
+        changes.append(f"Discord Phoenix: {old['version']} -> {new['version']}")
+        pins["discord-phoenix"] = new
+    update_repos(pins, [PATCHER], changes)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", help="switch nixpkgs-desktop to this branch, e.g. nixos-26.11")
     ap.add_argument("--check-new-release", action="store_true",
                     help="print a newer nixos-YY.MM branch than the pinned one, if there is one")
+    ap.add_argument("--discord-phoenix", action="store_true",
+                    help="update only Discord Phoenix and its patcher")
     ap.add_argument("--github-output", action="store_true",
                     help="also write results to $GITHUB_OUTPUT")
     a = ap.parse_args()
@@ -152,46 +226,10 @@ def main():
         return
 
     changes = []
-
-    # sixos
-    s = pins["sixos"]
-    rev = branch_head(s["url"], s["branch"])
-    if rev != s["rev"]:
-        changes.append(f"sixos: {s['rev'][:12]} -> {rev[:12]} ({s['url']}/compare/{s['rev']}...{rev})")
-        s["rev"] = rev
-        s["sha256"] = prefetch_tarball(f"{s['url']}/archive/{rev}.tar.gz")
-        base = sixos_base_nixpkgs(s["url"], rev)
-        if base != pins["nixpkgs-base"]:
-            changes.append(f"base nixpkgs (as pinned by sixos): {base['url']}")
-            pins["nixpkgs-base"] = base
-
-    # nixpkgs for the kernel and desktop
-    if a.release and a.release != d["branch"]:
-        changes.append(f"nixpkgs-desktop: branch {d['branch']} -> {a.release}")
-        d["branch"] = a.release
-    rev = branch_head(d["url"], d["branch"])
-    if rev != d["rev"]:
-        changes.append(f"nixpkgs-desktop ({d['branch']}): {d['rev'][:12]} -> {rev[:12]} "
-                       f"({d['url']}/compare/{d['rev']}...{rev})")
-        d["rev"] = rev
-        d["sha256"] = prefetch_tarball(f"{d['url']}/archive/{rev}.tar.gz")
-
-    # from Claude's own releases; nixpkgs lags behind
-    c = pins["claude-code"]
-    version = claude_code_release(c["url"], c["channel"])
-    if version != c["version"]:
-        changes.append(f"claude-code ({c['channel']}): {c['version']} -> {version}")
-        c["version"] = version
-        c["sha256"] = prefetch_file(f"{c['url']}/{version}/{c['manifest']}")
-
-    for key in OWN_REPOS:
-        r = pins[key]
-        rev = branch_head(r["url"], r["branch"])
-        if rev != r["rev"]:
-            changes.append(f"{key}: {r['rev'][:12]} -> {rev[:12]} "
-                           f"({r['url']}/compare/{r['rev']}...{rev})")
-            r["rev"] = rev
-            r["sha256"] = prefetch_tarball(f"{r['url']}/archive/{rev}.tar.gz")
+    if a.discord_phoenix:
+        update_discord_phoenix(pins, changes)
+    else:
+        update_all(pins, a.release, changes)
 
     changed = json.dumps(pins, sort_keys=True) != old
     if changed:

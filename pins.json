@@ -34,11 +34,10 @@
     "rev": "4598ad0e908f199dd90b80d0078f252d92e43bfa",
     "sha256": "0lqqrvb8d0xn33qci7v69wx8xx8b817060dkc736qvr4nbh6cg7q"
   },
-  "discord-phoenix-nix": {
-    "url": "https://github.com/Nishimara/nix-discord-phoenix-patched",
-    "branch": "main",
-    "rev": "26f466bed5184ef92f1da44a45e8a962cdf0011e",
-    "sha256": "00xrrgpg6dfz8frk56a9lfna75lf71q8vbx4adspxbb8d780bk0j"
+  "discord-phoenix": {
+    "version": "2.0.101686",
+    "url": "https://development.dl2.discordapp.net/distro/phoenix/development/linux/x64/2.0.101686/full.distro",
+    "sha256": "253df6c909d67dcc0086a0ddc2b946dd1f8fbd455010093b89b55af6723a4e2c"
   },
   "discord-phoenix-patcher": {
     "url": "https://github.com/Vendicated/DiscordPhoenixPatcher",

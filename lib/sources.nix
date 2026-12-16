@@ -67,16 +67,16 @@ let
     inherit (pins.septabee-nix) sha256;
   };
 
-  discord-phoenix-nix = builtins.fetchTarball {
-    name = "discord-phoenix-nix";
-    url = "${pins.discord-phoenix-nix.url}/archive/${pins.discord-phoenix-nix.rev}.tar.gz";
-    inherit (pins.discord-phoenix-nix) sha256;
-  };
-
   discord-phoenix-patcher = builtins.fetchTarball {
     name = "discord-phoenix-patcher";
     url = "${pins.discord-phoenix-patcher.url}/archive/${pins.discord-phoenix-patcher.rev}.tar.gz";
     inherit (pins.discord-phoenix-patcher) sha256;
+  };
+
+  # unofficial; see mixins/discord-phoenix.nix
+  discord-phoenix = desktop-pkgs.callPackage ./discord-phoenix.nix {
+    pin = pins.discord-phoenix;
+    patcher = discord-phoenix-patcher;
   };
 
   zsh-helix-mode = builtins.fetchTarball {
@@ -110,5 +110,5 @@ in
 {
   inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file
     thinkpadx280-fprintd septabee-nix zsh-helix-mode
-    discord-phoenix-nix discord-phoenix-patcher;
+    discord-phoenix;
 }

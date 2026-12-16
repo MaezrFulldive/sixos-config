@@ -52,6 +52,7 @@ Order matters: if two mixins set the same thing, the later one wins. So
 | `syncthing` | file sync |
 | `qutebrowser`, `firefox`, `helium` | browsers; the last two play DRM streams |
 | `discord` | Discord (not free software) |
+| `discord-phoenix` | **unofficial**: Discord's unfinished native client, patched to skip its invitation check; your account is at your own risk |
 | `dev` | Helix, Rust, C, Claude Code |
 | `art` | Krita, GIMP, Blender, Septabee |
 | `zsh` | zsh as your login shell |
@@ -87,6 +88,7 @@ check the spelling if nothing happens.
 | `networkmanager-settings` | none | `{ main.dns = "none"; }` |
 | `ignored-sound-cards` | `[ "pcsp" ]` | names from `/proc/asound/cards` |
 | `zsh-login-shell` | `true` | |
+| `discord-phoenix-experiments` | `false` | show Discord's Experiments settings |
 | `septabee-variant` | `"linux-offline"` | or `"linux"` |
 
 ## Programs
