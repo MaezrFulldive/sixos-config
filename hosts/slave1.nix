@@ -37,5 +37,6 @@
     art            # Krita, GIMP, Blender, Septabee
     helium         # Chromium fork, with Widevine for DRM streams; opens links
     discord
+    discord-phoenix # Discord's native client (patched), next to that one
   ]) ++ profiles.personal;   # my files and my defaults, last: taste, not function
 }

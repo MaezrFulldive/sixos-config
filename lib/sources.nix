@@ -46,6 +46,7 @@ let
       # nixpkgs asks about both names
       "discord"
       "discord-unwrapped"
+      "discord-phoenix"
       # Septabee has no published license
       "septabee"
       "septabee-unwrapped"
@@ -64,6 +65,18 @@ let
     name = "septabee-nix";
     url = "${pins.septabee-nix.url}/archive/${pins.septabee-nix.rev}.tar.gz";
     inherit (pins.septabee-nix) sha256;
+  };
+
+  discord-phoenix-nix = builtins.fetchTarball {
+    name = "discord-phoenix-nix";
+    url = "${pins.discord-phoenix-nix.url}/archive/${pins.discord-phoenix-nix.rev}.tar.gz";
+    inherit (pins.discord-phoenix-nix) sha256;
+  };
+
+  discord-phoenix-patcher = builtins.fetchTarball {
+    name = "discord-phoenix-patcher";
+    url = "${pins.discord-phoenix-patcher.url}/archive/${pins.discord-phoenix-patcher.rev}.tar.gz";
+    inherit (pins.discord-phoenix-patcher) sha256;
   };
 
   zsh-helix-mode = builtins.fetchTarball {
@@ -96,5 +109,6 @@ let
 in
 {
   inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file
-    thinkpadx280-fprintd septabee-nix zsh-helix-mode;
+    thinkpadx280-fprintd septabee-nix zsh-helix-mode
+    discord-phoenix-nix discord-phoenix-patcher;
 }
