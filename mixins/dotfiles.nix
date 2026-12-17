@@ -4,6 +4,7 @@
 # `dotfiles-live` link straight to /etc/sixos instead, so edits apply at once,
 # but rolling back the system doesn't undo them. If you already have files in
 # ~/.config/<program>, they're moved to <program>.before-dotfiles.
+# zsh's .zshrc is also linked to ~/.zshrc, where you'd look for it.
 # Settings:
 #   dotfiles       who gets what: { me = [ "helix" "foot" ]; root = [ "helix" ]; }
 #                  (default: everything for you, helix for root)
@@ -38,6 +39,8 @@ let
 
   link-one = user: program: ''
     link ${lib.escapeShellArg (home user)} ${owner user} ${program} ${lib.escapeShellArg (source user program)}
+  '' + lib.optionalString (program == "zsh") ''
+    link-zshrc ${lib.escapeShellArg (home user)} ${owner user}
   '';
 in
 assert missing == [ ] || throw "hosts/${name}.nix: dotfiles: no dotfiles/${builtins.head missing} in sixos-config";
@@ -79,6 +82,28 @@ assert missing == [ ] || throw "hosts/${name}.nix: dotfiles: no dotfiles/${built
         ${bb}/ln -sfn "$src" "$t"
         ${bb}/chown -h "$own" "$t"
       }
+      # link-zshrc HOME UID:GID
+      # Only for finding it: zsh itself reads ~/.config/zsh/.zshrc (zsh.nix).
+      link-zshrc() {
+        t="$1/.zshrc"
+        [ -d "$1" ] || return 0
+        if [ -e "$t" ] && [ ! -L "$t" ]; then
+          ${bb}/mv "$t" "$t.before-dotfiles" || return 0
+          echo "moved $t aside to $t.before-dotfiles"
+        fi
+        ${bb}/ln -sfn .config/zsh/.zshrc "$t"
+        ${bb}/chown -h "$2" "$t"
+      }
+      # unlink-old HOME: links to programs that are no longer in dotfiles/
+      unlink-old() {
+        for t in "$1"/.config/*; do
+          [ -L "$t" ] && [ ! -e "$t" ] || continue
+          case $(${bb}/readlink "$t") in
+            /run/current-system/etc/dotfiles/*) ${bb}/rm "$t" ;;
+          esac
+        done
+      }
+      ${lib.concatMapStrings (user: "unlink-old ${lib.escapeShellArg (home user)}\n") (lib.attrNames per-user)}
       ${lib.concatStrings (lib.concatLists (lib.mapAttrsToList (user: ps: map (link-one user) ps) per-user))}
       true
     '';
