@@ -4,7 +4,7 @@
 {
   settings = {
     username = "maezr";
-    timezone = "America/NewYork";
+    timezone = "America/New_York";
 
     root-disk-modules = [ "nvme" ];
 
@@ -23,8 +23,14 @@
 
     menu-keepassxc-database = "/home/maezr/sync/Passwords.kdbx";
 
-    # edit zsh's config without rebuilding
-    dotfiles-live = [ "zsh" ];
+    # my soju bouncer, on the home server; it remembers the channels.
+    # The password is in KeePassXC. Save it once with:
+    #   secret-tool store --label='soju' service senpai
+    senpai-settings = {
+      address = "ircs://irc.maezr.org:6697";
+      nickname = "maezr";
+      password-cmd = [ "secret-tool" "lookup" "service" "senpai" ];
+    };
 
     packages = pkgs: with pkgs; [
       bat
