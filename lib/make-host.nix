@@ -19,10 +19,13 @@ let
   mixins = lib.flatten (host-file.mixins or [ ]);
   names = map (m: m.mixin-name) (builtins.filter (m: builtins.isAttrs m && m ? mixin-name) mixins);
 
+  # what each `(dotfile PROGRAM MODE)` says; the last one for a program wins
+  dotfile-modes = lib.foldl' (all: m: all // (if builtins.isAttrs m then m.dotfile-modes or { } else { })) { } mixins;
+
   apply = host-final: m:
     let
       args = site-args // {
-        inherit name settings;
+        inherit name settings dotfile-modes;
         host = host-final;
         pkgs = host-final.pkgs;
         desktop-pkgs = sources.desktop-pkgs;
@@ -35,6 +38,8 @@ let
     else throw "hosts/${name}.nix: mixins: ${builtins.typeOf m} is not a mixin (a function or an attrset)";
 in
 assert unknown == [ ] || throw "hosts/${name}.nix: unknown attribute(s) ${toString unknown}; a host file has `settings` and `mixins`";
+assert dotfile-modes == { } || builtins.elem "dotfiles" names
+  || throw "hosts/${name}.nix: (dotfile ...) needs the `dotfiles` mixin too";
 assert host-file ? mixins || throw "hosts/${name}.nix: no `mixins = [ ... ];`";
 
 host-final: host-prev:

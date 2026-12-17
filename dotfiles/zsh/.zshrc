@@ -3,7 +3,7 @@
 # reads before this file (docs/mixins.md#function-and-taste).
 #
 # ZDOTDIR is ~/.config/zsh, so this is the file zsh reads.  It is live
-# (`dotfiles-live` in hosts/slave1.nix): that link points at
+# (profiles/personal.nix): that link points at
 # /etc/sixos/dotfiles/zsh, the clone itself, so an edit here is in the next
 # shell -- no rebuild -- and `source ~/.config/zsh/.zshrc` puts it in this
 # one.  Commit when it's right; a rollback won't take it back.  Only
