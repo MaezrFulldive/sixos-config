@@ -173,7 +173,7 @@ nnn-settings = {
 
 The rest are at the top of
 [`mixins/desktop/nnn-config.nix`](../mixins/desktop/nnn-config.nix). With `profiles.personal` you get
-mine, from [`mixins/personal.nix`](../mixins/personal.nix).
+mine, from [`mixins/personal`](../mixins/personal/default.nix).
 
 ## 5. Change the system
 
@@ -256,7 +256,8 @@ locks, are in the host file
 
 Change `color_scheme` to `"light"` or `"dark"` in
 `~/.config/xdg-desktop-portal-luminous/config.toml`. It applies as soon as you
-save.
+save. With the `personal` mixin that lasts until you log in again; to keep it,
+change `dark-mode` in `mixins/personal/variables.nix`.
 
 ### Let programs save passwords
 

@@ -5,6 +5,7 @@
 , desktop-pkgs
 , ca-file            # the https certificates
 , locale-env         # LANG and the locale data, TZ (../base/locale.nix, timezone.nix)
+, dark-mode          # true, false, or null: dark, until you change it yourself
 , keyboard           # { layout, variant } (../base/keyboard.nix)
 , uid                # your user id, for the ssh-agent's socket in /run/user
 , session-commands   # the host's extra session programs
@@ -240,10 +241,10 @@ let
   gtk3-settings = p.writeText "gtk3-settings.ini" (''
     [Settings]
   '' + gtk-settings-common + ''
-    # Adwaita's dark variant, built into GTK -- no theme package to install.
+    # Adwaita's dark variant (or not), built into GTK -- no theme package to install.
     # GTK3 from 3.24.39 also reads the Settings portal's colour scheme
     # (luminous), and this is what an older one reads instead.
-    gtk-application-prefer-dark-theme=true
+    gtk-application-prefer-dark-theme=${lib.boolToString (dark-mode != false)}
     # No button or menu icons: GTK's own default for over a decade, and the
     # icon themes no longer carry half of them.  (GTK4 dropped both keys.)
     gtk-button-images=0
@@ -291,14 +292,16 @@ let
   });
 
   # Light or dark, for every program that asks. luminous only reads this file
-  # from ~/.config, so the session puts it there once and then it's yours.
+  # from ~/.config, so the session puts it there: at every login if the host
+  # says `dark-mode`, else once and then it's yours.
   # `color_scheme` must be "dark", "light" or "default"; anything else crashes
   # it.
   luminous-config = p.writeText "luminous-config.toml" ''
     # xdg-desktop-portal-luminous: what programs are told to look like.
     # Edit and save -- it is re-read at once, no rebuild and no restart.
+    # A `dark-mode` in the nix config comes back at the next login.
     # color_scheme: "dark", "light" or "default" (no preference).  Nothing else.
-    color_scheme = "dark"
+    color_scheme = "${if dark-mode == false then "light" else "dark"}"
   '';
 
   # The "what do you want to share?" menu. xdpw sends one line per screen and
@@ -585,10 +588,10 @@ let
     # stays as you left it.
     ${p.xdg-user-dirs}/bin/xdg-user-dirs-update || true
 
-    # luminous's one file (see above), written once and then left alone
+    # luminous's one file (see above)
     # $HOME/.config, not $XDG_CONFIG_HOME: luminous hardcodes it
     luminous_config="$HOME/.config/xdg-desktop-portal-luminous/config.toml"
-    if [ ! -e "$luminous_config" ]; then
+    if ${if dark-mode == null then ''[ ! -e "$luminous_config" ]'' else "true"}; then
       ${p.busybox}/bin/mkdir -p "''${luminous_config%/*}" &&
         ${p.busybox}/bin/cp ${luminous-config} "$luminous_config" &&
         ${p.busybox}/bin/chmod u+w "$luminous_config" || true

@@ -2,7 +2,7 @@
 # nix-daemon. Always first in a host's list.
 # Settings: username (required), uid, packages, locale, timezone,
 # keyboard-layout, keyboard-variant, console-keymap
-{ lib, infuse, sources, name, settings, host, pkgs, desktop-pkgs, ... }:
+{ lib, infuse, sources, name, settings, personal, host, pkgs, desktop-pkgs, ... }:
 
 let
   username = settings.username
@@ -110,10 +110,14 @@ in
       nix-path = nixpkgs=/run/current-system/etc/nixpkgs
     '';
     # root runs git in /etc/sixos too, though it belongs to you
-    "etc/gitconfig" = pkgs.writeText "gitconfig" ''
+    "etc/gitconfig" = pkgs.writeText "gitconfig" (''
       [safe]
       	directory = /etc/sixos
-    '';
+    '' + lib.optionalString (personal ? name && personal ? email) ''
+      [user]
+      	name = ${personal.name}
+      	email = ${personal.email}
+    '');
     # Run etc-ssl (below) again after a switch; see sixos-rebuild.nix.
     "etc/redo-on-switch/etc-ssl" = pkgs.writeText "redo-etc-ssl"
       "the etc-ssl target makes links in /etc; re-run it on every switch\n";

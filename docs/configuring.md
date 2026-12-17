@@ -53,7 +53,6 @@ Order matters: if two mixins set the same thing, the later one wins. So
 | `qutebrowser`, `firefox`, `helium` | browsers; the last two play DRM streams |
 | `discord` | Discord (not free software) |
 | `discord-phoenix` | **unofficial**: Discord's unfinished native client, patched to skip its invitation check; your account is at your own risk |
-| `senpai` | IRC in the terminal |
 | `dev` | Helix, Rust, C, Claude Code |
 | `art` | Krita, GIMP, Blender, Septabee |
 | `zsh` | zsh as your login shell |
@@ -87,7 +86,7 @@ check the spelling if nothing happens.
 | `touchscreen-keyboard` | full width | `{ side-margin = 165; height = 240; }` |
 | `touchscreen-corner-size` | `44` | pixels |
 | `nnn-settings` | none | `{ trash = true; bookmarks.w = "~/work"; }`; see the top of [`mixins/desktop/nnn-config.nix`](../mixins/desktop/nnn-config.nix) |
-| `senpai-settings` | none | `{ nickname = "me"; }`; see the top of [`mixins/senpai.nix`](../mixins/senpai.nix) |
+| `personal` | [`variables.nix`](../mixins/personal/variables.nix) | change one for this machine: `{ dark-mode = false; }` |
 | `dotfiles-root` | `[ "helix" ]` | tracked config files root gets too, read-only |
 | `networkmanager-settings` | none | `{ main.dns = "none"; }` |
 | `ignored-sound-cards` | `[ "pcsp" ]` | names from `/proc/asound/cards` |
@@ -105,11 +104,14 @@ Software that isn't free is refused until you add its name to the list in
 
 There is no home-manager. Your config files are ordinary files in your home
 directory. If you want them in this repository, replace mine in `dotfiles/`
-add the `dotfiles` mixin, and a line for each program:
+add the `dotfiles` mixin, and a line for each program (one that isn't
+installed gets no link):
 
 - `(dotfile "foot" "untracked")`: an ordinary folder, not in this repository.
   The default.
 - `(dotfile "foot" "locked")`: read-only; changes need `sixos-rebuild switch`.
+  `@nickname@`, `@email@` and the others in
+  [`mixins/personal/variables.nix`](../mixins/personal/variables.nix) are filled in.
 - `(dotfile "foot" "live")`: edit it without root, and without a rebuild.
 
 ## Several machines

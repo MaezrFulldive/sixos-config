@@ -22,10 +22,14 @@ let
   # what each `(dotfile PROGRAM MODE)` says; the last one for a program wins
   dotfile-modes = lib.foldl' (all: m: all // (if builtins.isAttrs m then m.dotfile-modes or { } else { })) { } mixins;
 
+  # mixins/personal/variables.nix, if the host has that mixin
+  personal = lib.optionalAttrs (builtins.elem "personal" names) (import ../mixins/personal/variables.nix)
+    // (settings.personal or { });
+
   apply = host-final: m:
     let
       args = site-args // {
-        inherit name settings dotfile-modes;
+        inherit name settings dotfile-modes personal;
         host = host-final;
         pkgs = host-final.pkgs;
         desktop-pkgs = sources.desktop-pkgs;

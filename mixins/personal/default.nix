@@ -6,7 +6,7 @@
 let
   p = desktop-pkgs;
 
-  nnn-config = import ./desktop/nnn-config.nix { inherit lib; inherit (p) writeText; };
+  nnn-config = import ../desktop/nnn-config.nix { inherit lib; inherit (p) writeText; };
 
   zsh-helix-mode = p.callPackage sources.zsh-helix-mode { };
 in

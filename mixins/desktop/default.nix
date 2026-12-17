@@ -2,7 +2,7 @@
 # ./session.nix starts your session, ./menu is the menu and its keys.
 # Settings: session-commands, ly-settings, nnn-settings (./nnn-config.nix),
 # menu-laptop, menu-idle, menu-keepassxc-database
-{ lib, name, settings, host, pkgs, desktop-pkgs, has-mixin, ... }:
+{ lib, name, settings, host, pkgs, desktop-pkgs, has-mixin, personal, ... }:
 
 let
   username = settings.username;
@@ -30,6 +30,7 @@ let
   session = import ./session.nix {
     inherit lib desktop-pkgs uid;
     inherit (settings) session-commands;
+    dark-mode = personal.dark-mode or null;
     ca-file = "/run/current-system/etc/ssl/certs/ca-certificates.crt";
     locale-env = import ../base/locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8")
       // (import ../base/timezone.nix desktop-pkgs (settings.timezone or "UTC")).env;

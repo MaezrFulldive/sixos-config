@@ -27,7 +27,7 @@ setopt autocd extended_glob no_beep
 [[ -r /run/current-system/sw/share/quitcd/quitcd.bash_sh_zsh ]] &&
   source /run/current-system/sw/share/quitcd/quitcd.bash_sh_zsh
 
-# Everything below is a plugin from mixins/personal.nix, in `sw`, so the
+# Everything below is a plugin from mixins/personal, in `sw`, so the
 # paths are the same on every machine of mine and follow each switch instead
 # of naming a store path.  Each `[[ -r ]]` test is what a machine without
 # that mixin falls through.  The order matters and is the one the three
