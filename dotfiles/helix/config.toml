@@ -2,7 +2,7 @@
 # REMEBERS
 # - to exit multicursor use ,
 
-theme = "noctalia"
+theme = "monokai"
 
 [editor]
 # atomic-save = true
