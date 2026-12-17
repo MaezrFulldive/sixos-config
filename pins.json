@@ -42,8 +42,8 @@
   "discord-phoenix-patcher": {
     "url": "https://github.com/Vendicated/DiscordPhoenixPatcher",
     "branch": "main",
-    "rev": "7c23b6f9089541c945c53e6f17e3625af518eba9",
-    "sha256": "1l0f365s71j51khkvgss1zviprj35hszydi7xhpzl68izvz4wp12"
+    "rev": "3f3e5e4f73781f2b603329fd8400b7642d146d67",
+    "sha256": "0zhyjv8i7p0bq24ymh268gprkc1irkw14i0zj1qf1hbv3khilmc4"
   },
   "zsh-helix-mode": {
     "url": "https://github.com/Multirious/zsh-helix-mode",
