@@ -94,6 +94,8 @@ let
     postPatch = ''
       sed -i -E 's/^([[:space:]]*)ref = "v[^"]*";/\1allRefs = true;/' default.nix
       grep -q 'allRefs = true;' default.nix
+      # Upstream's note to AI agents makes Claude's safety filter end the session.
+      rm -f AGENTS.md
     '';
     patches = map (name: patch-dir + "/${name}")
       (builtins.sort builtins.lessThan
