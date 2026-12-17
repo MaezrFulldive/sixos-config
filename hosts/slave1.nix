@@ -4,7 +4,7 @@
 {
   settings = {
     username = "maezr";
-    timezone = "America/Phoenix";
+    timezone = "America/NewYork";
 
     root-disk-modules = [ "nvme" ];
 
@@ -28,7 +28,6 @@
 
     packages = pkgs: with pkgs; [
       bat
-      senpai   # IRC in the terminal
     ];
   };
 
@@ -37,6 +36,7 @@
     zsh            # zsh as the login shell (its prompt and keys: profiles.personal)
     art            # Krita, GIMP, Blender, Septabee
     helium         # Chromium fork, with Widevine for DRM streams; opens links
+    senpai         # IRC in the terminal
     discord
     discord-phoenix # unofficial: a patched, unfinished client
   ]) ++ profiles.personal;   # my files and my defaults, last: taste, not function

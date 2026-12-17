@@ -53,6 +53,7 @@ Order matters: if two mixins set the same thing, the later one wins. So
 | `qutebrowser`, `firefox`, `helium` | browsers; the last two play DRM streams |
 | `discord` | Discord (not free software) |
 | `discord-phoenix` | **unofficial**: Discord's unfinished native client, patched to skip its invitation check; your account is at your own risk |
+| `senpai` | IRC in the terminal, set up for my bouncer |
 | `dev` | Helix, Rust, C, Claude Code |
 | `art` | Krita, GIMP, Blender, Septabee |
 | `zsh` | zsh as your login shell |

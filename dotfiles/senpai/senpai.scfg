@@ -1,7 +1,0 @@
-# The soju bouncer on the home server. It remembers the channels.
-address ircs://irc.maezr.org:6697
-nickname maezr
-
-# The password is in the keyring (KeePassXC). Save it once with:
-#   secret-tool store --label='soju' service senpai
-password-cmd secret-tool lookup service senpai
