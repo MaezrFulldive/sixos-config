@@ -1,7 +1,7 @@
 # The desktop: ly (login screen), mango (compositor), and what they need.
 # ./session.nix starts your session, ./menu is the menu and its keys.
-# Settings: session-commands, ly-settings, menu-laptop, menu-idle,
-# menu-keepassxc-database
+# Settings: session-commands, ly-settings, nnn-settings (./nnn-config.nix),
+# menu-laptop, menu-idle, menu-keepassxc-database
 { lib, name, settings, host, pkgs, desktop-pkgs, has-mixin, ... }:
 
 let
@@ -54,6 +54,8 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
     # run xdg-etc again after a switch (../base/sixos-rebuild.nix)
     "etc/redo-on-switch/xdg-etc".__assign = pkgs.writeText "redo-xdg-etc"
       "the xdg-etc target makes a link in /etc; re-run it on every switch\n";
+    "etc/nnn/config".__assign = import ./nnn-config.nix
+      { inherit lib; inherit (desktop-pkgs) writeText; } (settings.nnn-settings or { });
     "etc/mango/config.conf".__assign = session.mango-config;
     "etc/mango/sixos.conf".__assign = session.sixos-conf;
     "etc/mango/menu.conf".__assign = menu.menu-conf;

@@ -3,7 +3,7 @@
 # The terminal, the "Files" menu entry and the file dialogs all use this one.
 #
 # nnn has no config file, only variables. So this reads two, if they exist:
-# the system's etc/nnn/config (mine is in ../personal.nix), then your own
+# the system's etc/nnn/config, made from `nnn-settings`, then your own
 # ~/.config/nnn/config. Both are sh: `export NNN_BMS="d:$HOME/Documents"`.
 { lib, p }:
 

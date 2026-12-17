@@ -1,29 +1,41 @@
-# senpai, IRC in the terminal, already set up for my soju bouncer. The config
-# is in here, so ~/.config/senpai isn't read; `senpai -config FILE` uses another.
-#
-# The password is in the keyring (KeePassXC). Save it once with:
-#   secret-tool store --label='soju' service senpai
-{ desktop-pkgs, ... }:
+# senpai, IRC in the terminal.
+# Setting: senpai-settings  what `man 5 senpai` lists, as attributes:
+#   senpai-settings = {
+#     address = "ircs://irc.example.org:6697";
+#     highlight = [ "me" "my-project" ];   # a list is several words
+#     colors.prompt = 2;                   # a set is a { block }
+#   };
+# Without it, senpai reads ~/.config/senpai as usual.
+{ lib, settings, desktop-pkgs, ... }:
 
 let
   p = desktop-pkgs;
 
-  config = p.writeText "senpai.scfg" ''
-    # the soju bouncer on the home server; it remembers the channels
-    address ircs://irc.maezr.org:6697
-    nickname maezr
-    password-cmd ${p.libsecret}/bin/secret-tool lookup service senpai
-  '';
+  word = v:
+    if builtins.isBool v then lib.boolToString v
+    else if builtins.isInt v then toString v
+    else ''"${lib.escape [ "\\" "\"" ] v}"'';
 
-  senpai = p.symlinkJoin {
+  to-scfg = attrs: lib.concatStrings (lib.mapAttrsToList
+    (key: v:
+      if builtins.isAttrs v then "${key} {\n${to-scfg v}}\n"
+      else "${key} ${lib.concatMapStringsSep " " word (lib.toList v)}\n")
+    attrs);
+
+  config = p.writeText "senpai.scfg" (to-scfg settings.senpai-settings);
+
+  # secret-tool is there for password-cmd
+  configured = p.symlinkJoin {
     name = "senpai-with-config-${p.senpai.version}";
     paths = [ p.senpai ];
     nativeBuildInputs = [ p.makeWrapper ];
     postBuild = ''
-      wrapProgram $out/bin/senpai --add-flags "-config ${config}"
+      wrapProgram $out/bin/senpai \
+        --add-flags "-config ${config}" \
+        --suffix PATH : ${p.libsecret}/bin
     '';
   };
 in
 {
-  sw.__input.paths.__append = [ senpai ];
+  sw.__input.paths.__append = [ (if settings ? senpai-settings then configured else p.senpai) ];
 }

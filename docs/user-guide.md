@@ -162,14 +162,17 @@ dialogs in other programs open it too.
 | `c` | open a folder on another computer (ssh) or in cloud storage (rclone) |
 | `u` | unmount it again |
 
-To change its keys and bookmarks, write them in `~/.config/nnn/config`:
+To change its keys and bookmarks, add them to `settings` in your host file:
 
-```sh
-export NNN_BMS="d:$HOME/Documents;w:$HOME/work"    # b, then d or w
-export NNN_TRASH=1                                 # delete to the trash
+```nix
+nnn-settings = {
+  bookmarks = { d = "~/Documents"; w = "~/work"; };    # b, then d or w
+  trash = true;                                        # delete to the trash
+};
 ```
 
-The rest of its variables are in `man nnn`. With `profiles.personal` you get
+The rest are at the top of
+[`mixins/desktop/nnn-config.nix`](../mixins/desktop/nnn-config.nix). With `profiles.personal` you get
 mine, from [`mixins/personal.nix`](../mixins/personal.nix).
 
 ## 5. Change the system

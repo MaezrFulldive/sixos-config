@@ -53,12 +53,13 @@ Order matters: if two mixins set the same thing, the later one wins. So
 | `qutebrowser`, `firefox`, `helium` | browsers; the last two play DRM streams |
 | `discord` | Discord (not free software) |
 | `discord-phoenix` | **unofficial**: Discord's unfinished native client, patched to skip its invitation check; your account is at your own risk |
-| `senpai` | IRC in the terminal, set up for my bouncer |
+| `senpai` | IRC in the terminal |
 | `dev` | Helix, Rust, C, Claude Code |
 | `art` | Krita, GIMP, Blender, Septabee |
 | `zsh` | zsh as your login shell |
 | `sshd` | log in from another machine, with a key |
-| `dotfiles` | links the config files in `dotfiles/` into `~/.config` |
+| `dotfiles` | links config files from `dotfiles/` into `~/.config` |
+| `(dotfile "foot" "live")` | what happens to one program's config files: `"untracked"` (the default), `"locked"` or `"live"`; needs `dotfiles` |
 | `personal` | my shell, nnn keys and login screen |
 
 ## Settings
@@ -85,7 +86,9 @@ check the spelling if nothing happens.
 | `fingerprint-driver` | `"stock"` | `"validity"` for the ThinkPad X280 and similar readers |
 | `touchscreen-keyboard` | full width | `{ side-margin = 165; height = 240; }` |
 | `touchscreen-corner-size` | `44` | pixels |
-| `dotfiles`, `dotfiles-live` | | see the top of [`mixins/dotfiles.nix`](../mixins/dotfiles.nix) |
+| `nnn-settings` | none | `{ trash = true; bookmarks.w = "~/work"; }`; see the top of [`mixins/desktop/nnn-config.nix`](../mixins/desktop/nnn-config.nix) |
+| `senpai-settings` | none | `{ nickname = "me"; }`; see the top of [`mixins/senpai.nix`](../mixins/senpai.nix) |
+| `dotfiles-root` | `[ "helix" ]` | tracked config files root gets too, read-only |
 | `networkmanager-settings` | none | `{ main.dns = "none"; }` |
 | `ignored-sound-cards` | `[ "pcsp" ]` | names from `/proc/asound/cards` |
 | `zsh-login-shell` | `true` | |
@@ -102,7 +105,12 @@ Software that isn't free is refused until you add its name to the list in
 
 There is no home-manager. Your config files are ordinary files in your home
 directory. If you want them in this repository, replace mine in `dotfiles/`
-and add the `dotfiles` mixin.
+add the `dotfiles` mixin, and a line for each program:
+
+- `(dotfile "foot" "untracked")`: an ordinary folder, not in this repository.
+  The default.
+- `(dotfile "foot" "locked")`: read-only; changes need `sixos-rebuild switch`.
+- `(dotfile "foot" "live")`: edit it without root, and without a rebuild.
 
 ## Several machines
 
