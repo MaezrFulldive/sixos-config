@@ -34,21 +34,16 @@
     "rev": "4598ad0e908f199dd90b80d0078f252d92e43bfa",
     "sha256": "0lqqrvb8d0xn33qci7v69wx8xx8b817060dkc736qvr4nbh6cg7q"
   },
-  "discord-phoenix": {
-    "version": "2.0.101686",
-    "url": "https://development.dl2.discordapp.net/distro/phoenix/development/linux/x64/2.0.101686/full.distro",
-    "sha256": "253df6c909d67dcc0086a0ddc2b946dd1f8fbd455010093b89b55af6723a4e2c"
-  },
-  "discord-phoenix-patcher": {
-    "url": "https://github.com/Vendicated/DiscordPhoenixPatcher",
-    "branch": "main",
-    "rev": "7c23b6f9089541c945c53e6f17e3625af518eba9",
-    "sha256": "1l0f365s71j51khkvgss1zviprj35hszydi7xhpzl68izvz4wp12"
-  },
   "zsh-helix-mode": {
     "url": "https://github.com/Multirious/zsh-helix-mode",
     "branch": "main",
     "rev": "e8d4940588f9809ab5658aa7c9c664921d547879",
     "sha256": "0hfz8hwh58h7snx4xkxgj0gz7qb7i996958zbnq28iv1kq8jc232"
+  },
+  "discord-phoenix-nix": {
+    "url": "https://github.com/MaezrFulldive/discord-phoenix-nix",
+    "branch": "main",
+    "rev": "",
+    "sha256": ""
   }
 }

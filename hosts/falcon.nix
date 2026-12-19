@@ -11,6 +11,6 @@
 
   mixins = profiles.laptop ++ (with mixins; [
     art            # Krita, GIMP, Blender, Septabee
-    discord
+    (package "discord")
   ]) ++ profiles.personal;   # my files and my defaults, last: taste, not function
 }

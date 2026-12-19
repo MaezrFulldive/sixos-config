@@ -37,14 +37,14 @@ save changes to it, so work in a fork.
   };
 
   mixins = profiles.laptop ++ (with mixins; [
-    firefox
+    (package "firefox")
   ]);
 }
 ```
 
 `profiles.laptop` is the desktop, sound, the on-screen keyboard, fingerprint
 login, qutebrowser, KeePassXC and Syncthing. Add names from
-[the list of mixins](configuring.md#mixins) for more, such as `dev`, `art` or `discord`.
+[the list of mixins](configuring.md#mixins) for more, such as `dev`, `art` or `(package "discord")`.
 The hosts already in the repository are the author's; end the list with
 `++ profiles.personal` only if you want the author's keys and colours too.
 

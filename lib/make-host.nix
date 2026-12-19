@@ -22,18 +22,23 @@ let
   # what each `(dotfile PROGRAM MODE)` says; the last one for a program wins
   dotfile-modes = lib.foldl' (all: m: all // (if builtins.isAttrs m then m.dotfile-modes or { } else { })) { } mixins;
 
+  # what `(package NAME)` and the `packages` setting install, by name
+  package-names = map (m: m.package-name) (builtins.filter (m: builtins.isAttrs m && m ? package-name) mixins)
+    ++ map lib.getName (settings.packages sources.desktop-pkgs);
+
   # mixins/personal/variables.nix, if the host has that mixin
   personal = lib.optionalAttrs (builtins.elem "personal" names) (import ../mixins/personal/variables.nix)
     // (settings.personal or { });
 
-  apply = host-final: m:
+  apply = host-final: session-env: m:
     let
       args = site-args // {
-        inherit name settings dotfile-modes personal;
+        inherit name settings dotfile-modes personal session-env;
         host = host-final;
         pkgs = host-final.pkgs;
         desktop-pkgs = sources.desktop-pkgs;
         has-mixin = n: builtins.elem n names;
+        has-package = n: builtins.elem n package-names;
       };
     in
     if builtins.isAttrs m && m ? mixin-name then lib.toList (m.mixin args)
@@ -47,4 +52,14 @@ assert dotfile-modes == { } || builtins.elem "dotfiles" names
 assert host-file ? mixins || throw "hosts/${name}.nix: no `mixins = [ ... ];`";
 
 host-final: host-prev:
-infuse host-prev (lib.concatMap (apply host-final) mixins)
+let
+  changes = lib.concatMap (apply host-final session-env) mixins;
+
+  # The environment of your login, from what mixins set with
+  # `session-env.NAME.__assign = "value";`. sixos has no such host attribute,
+  # so it's taken out here and handed back to the mixins as an argument:
+  # /etc/profile (base) and the desktop session export it.
+  session-env = (infuse { session-env = { }; } (map (c: { inherit (c) session-env; })
+    (builtins.filter (c: builtins.isAttrs c && c ? session-env) changes))).session-env;
+in
+infuse host-prev (map (c: if builtins.isAttrs c then builtins.removeAttrs c [ "session-env" ] else c) changes)

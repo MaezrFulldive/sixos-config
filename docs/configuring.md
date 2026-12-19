@@ -18,7 +18,7 @@ Each machine has a file in `hosts/`, named after it:
     packages = pkgs: with pkgs; [ thunderbird ];
   };
 
-  mixins = profiles.laptop ++ (with mixins; [ firefox dev ]);
+  mixins = profiles.laptop ++ (with mixins; [ dev (package "firefox") ]);
 }
 ```
 
@@ -50,14 +50,13 @@ Order matters: if two mixins set the same thing, the later one wins. So
 | `fingerprint` | log in and unlock with a finger |
 | `apps` | KeePassXC |
 | `syncthing` | file sync |
-| `qutebrowser`, `firefox`, `helium` | browsers; the last two play DRM streams |
-| `discord` | Discord (not free software) |
-| `discord-phoenix` | **unofficial**: Discord's unfinished native client, patched to skip its invitation check; your account is at your own risk |
+| `qutebrowser` | qutebrowser, with mpv, yt-dlp and spell checking |
 | `dev` | Helix, Rust, C, Claude Code |
 | `art` | Krita, GIMP, Blender, Septabee |
 | `zsh` | zsh as your login shell |
 | `sshd` | log in from another machine, with a key |
 | `dotfiles` | links config files from `dotfiles/` into `~/.config` |
+| `(package "firefox")` | one program, by its name in nixpkgs; a dotted name reaches inside: `(package "gst_all_1.gstreamer")` |
 | `(dotfile "foot" "live")` | what happens to one program's config files: `"untracked"` (the default), `"locked"` or `"live"`; needs `dotfiles` |
 | `personal` | my shell, nnn keys and login screen |
 
@@ -91,7 +90,6 @@ check the spelling if nothing happens.
 | `networkmanager-settings` | none | `{ main.dns = "none"; }` |
 | `ignored-sound-cards` | `[ "pcsp" ]` | names from `/proc/asound/cards` |
 | `zsh-login-shell` | `true` | |
-| `discord-phoenix-experiments` | `false` | show Discord's Experiments settings |
 | `septabee-variant` | `"linux-offline"` | or `"linux"` |
 
 ## Programs
@@ -101,6 +99,18 @@ the package: `helix` is started with `hx`.
 
 Software that isn't free is refused until you add its name to the list in
 [`lib/sources.nix`](../lib/sources.nix).
+
+To install a program, use `(package "name")` in the mixins, or the `packages`
+setting. A few aren't in nixpkgs, so the overlay in `lib/sources.nix` adds
+them:
+
+| package | |
+| --- | --- |
+| `helium` | Chromium without Google; plays DRM streams. The default browser if it's here, then Firefox, then qutebrowser |
+| `discord-phoenix` | **unofficial**: Discord's unfinished native client, patched to skip its invitation check; your account is at your own risk. From [discord-phoenix-nix](https://github.com/MaezrFulldive/discord-phoenix-nix) |
+| `discord-phoenix-experiments` | the same, with Discord's Experiments settings shown |
+
+Discord itself is `(package "discord")`.
 
 There is no home-manager. Your config files are ordinary files in your home
 directory. If you want them in this repository, replace mine in `dotfiles/`
@@ -159,6 +169,11 @@ value and returns the new one. These are
 | `desktop-pkgs` | current nixpkgs, for nearly every program |
 | `pkgs` | the older nixpkgs that sixos is built on |
 | `has-mixin` | `has-mixin "desktop"` tells you whether it's there |
+| `has-package` | `has-package "firefox"`: whether `(package ...)` or the `packages` setting installs it |
+
+A program that needs an environment variable gets it from the session, not a
+wrapper: `session-env.RUST_SRC_PATH.__assign = "...";`. Your login shells and
+the desktop session both have it.
 
 ## Writing a service
 

@@ -6,7 +6,7 @@
 let
   p = desktop-pkgs;
 
-  nnn-config = import ../desktop/nnn-config.nix { inherit lib; inherit (p) writeText; };
+  nnn-config = import ../desktop/nnn-config.nix { inherit lib; };
 
   zsh-helix-mode = p.callPackage sources.zsh-helix-mode { };
 in
@@ -34,7 +34,7 @@ in
 
   # a host's own `nnn-settings` win over these; a host's bookmarks and
   # plugins are added to mine
-  extra-configuration-links."etc/nnn/config".__assign = nnn-config (lib.recursiveUpdate {
+  session-env = lib.mapAttrs (_: v: { __assign = v; }) (nnn-config (lib.recursiveUpdate {
     # a: previews work          d G: details, with git status
     # e: text opens in $EDITOR  U: whose file it is
     # x: says when a long copy is done, and copies selected paths
@@ -84,7 +84,7 @@ in
     # the terminal's own colours, so they follow its theme
     colors = "42631523";
     file-colors = "0b0b04030006050801030508";
-  } (settings.nnn-settings or { }));
+  } (settings.nnn-settings or { })));
 })
 
 ]

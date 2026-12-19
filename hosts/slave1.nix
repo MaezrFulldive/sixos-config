@@ -33,9 +33,9 @@
     dev            # Helix, Rust and C with their language servers, Claude Code
     zsh            # zsh as the login shell (its prompt and keys: profiles.personal)
     art            # Krita, GIMP, Blender, Septabee
-    helium         # Chromium fork, with Widevine for DRM streams; opens links
+    (package "helium")            # Chromium fork, with Widevine for DRM streams; opens links
     (dotfile "senpai" "locked")
-    discord
-    discord-phoenix # unofficial: a patched, unfinished client
+    (package "discord")
+    (package "discord-phoenix")   # unofficial: a patched, unfinished client
   ]) ++ profiles.personal;   # my files and my defaults, last: taste, not function
 }

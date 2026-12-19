@@ -2,7 +2,7 @@
 # ./session.nix starts your session, ./menu is the menu and its keys.
 # Settings: session-commands, ly-settings, nnn-settings (./nnn-config.nix),
 # menu-laptop, menu-idle, menu-keepassxc-database
-{ lib, name, settings, host, pkgs, desktop-pkgs, has-mixin, personal, ... }:
+{ lib, name, settings, host, pkgs, desktop-pkgs, has-mixin, has-package, personal, session-env, ... }:
 
 let
   username = settings.username;
@@ -25,6 +25,8 @@ let
     keepassxc-database = settings.menu-keepassxc-database or null;
   };
 
+  nnn = import ./nnn.nix { inherit lib; p = desktop-pkgs; };
+
   keyboard = import ../base/keyboard.nix { inherit settings desktop-pkgs; };
 
   session = import ./session.nix {
@@ -35,9 +37,10 @@ let
     locale-env = import ../base/locale.nix desktop-pkgs (settings.locale or "en_US.UTF-8")
       // (import ../base/timezone.nix desktop-pkgs (settings.timezone or "UTC")).env;
     inherit keyboard;
-    helium = has-mixin "helium";
-    firefox = has-mixin "firefox";
-    qutebrowser = has-mixin "qutebrowser";
+    extra-env = session-env;
+    helium = has-package "helium";
+    firefox = has-package "firefox";
+    qutebrowser = has-mixin "qutebrowser" || has-package "qutebrowser";
     touchscreen = has-mixin "touchscreen";
     keepassxc = has-mixin "apps";
   };
@@ -45,6 +48,12 @@ in
 assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attribute(s) ${toString idle-unknown}; it has ${toString (lib.attrNames idle-defaults)}";
 [{
   sw.__input.paths.__append = session.packages ++ menu.packages;
+  # before busybox, so they win over its smaller versions (./nnn.nix)
+  sw.__input.paths.__prepend = nnn.tools;
+
+  # nnn's variables; `nnn-settings` wins
+  session-env = lib.mapAttrs (_: v: { __assign = v; })
+    (nnn.env // import ./nnn-config.nix { inherit lib; } (settings.nnn-settings or { }));
 
   # power off, reboot and suspend without a password
   doas-conf.__append = menu.doas-rules;
@@ -55,8 +64,6 @@ assert idle-unknown == [ ] || throw "hosts/${name}.nix: menu-idle: unknown attri
     # run xdg-etc again after a switch (../base/sixos-rebuild.nix)
     "etc/redo-on-switch/xdg-etc".__assign = pkgs.writeText "redo-xdg-etc"
       "the xdg-etc target makes a link in /etc; re-run it on every switch\n";
-    "etc/nnn/config".__assign = import ./nnn-config.nix
-      { inherit lib; inherit (desktop-pkgs) writeText; } (settings.nnn-settings or { });
     "etc/mango/config.conf".__assign = session.mango-config;
     "etc/mango/sixos.conf".__assign = session.sixos-conf;
     "etc/mango/menu.conf".__assign = menu.menu-conf;

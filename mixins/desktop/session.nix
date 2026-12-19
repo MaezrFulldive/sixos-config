@@ -9,9 +9,10 @@
 , keyboard           # { layout, variant } (../base/keyboard.nix)
 , uid                # your user id, for the ssh-agent's socket in /run/user
 , session-commands   # the host's extra session programs
-, helium             # the host uses the helium mixin (the default browser then)
-, firefox            # the host uses the firefox mixin (the default browser if there is no Helium)
-, qutebrowser        # the host uses the qutebrowser mixin
+, extra-env          # what mixins add with `session-env.NAME.__assign`; wins over the below
+, helium             # Helium is installed (the default browser then)
+, firefox            # Firefox is installed (the default browser if there is no Helium)
+, qutebrowser        # qutebrowser is installed
 , touchscreen        # the host uses the touchscreen mixin (mixins/touchscreen)
 , keepassxc          # the host uses the apps mixin (KeePassXC: the keyring then)
 }:
@@ -62,7 +63,7 @@ let
     GTK_A11Y = "none";
   } // locale-env // lib.optionalAttrs (browser != null) {
     BROWSER = browser.command;
-  };
+  } // extra-env;
 
   # Sound. PipeWire needs the real libudev to see the cards
   # (mixins/sound.nix), so this must not inherit the libudev-zero that mango's
@@ -444,7 +445,8 @@ let
     text = ''
       #!${p.bashInteractive}/bin/bash
       set -euo pipefail
-      export PATH=${lib.makeBinPath [ nnn p.bashInteractive p.coreutils ]}
+      # the system's programs too, for nnn's plugins
+      export PATH=${lib.makeBinPath [ nnn.package p.bashInteractive p.coreutils ]}:/run/wrappers/bin:${sw}/bin
       directory=$2 save=$3 path=$4 out=$5
 
       # Where nnn was when it quit: it writes  cd '/the/folder'  to
@@ -597,6 +599,9 @@ let
         ${p.busybox}/bin/chmod u+w "$luminous_config" || true
     fi
 
+    # nnn's plugins, where it looks for them
+    ${nnn.link-plugins}
+
     # The login screen doesn't wait for the GPU, the seat, the sound cards or
     # the touchpad, so wait here (targets.session-ready in ./default.nix).
     # Normally it is long since done.  Twenty seconds at most: a session with
@@ -748,7 +753,7 @@ let
       Name=Files
       GenericName=File Manager
       Comment=Browse files with nnn
-      Exec=${p.foot}/bin/foot --title=files ${nnn}/bin/nnn %f
+      Exec=${p.foot}/bin/foot --title=files ${nnn.package}/bin/nnn %f
       Icon=nnn
       Terminal=false
       MimeType=inode/directory;
@@ -796,7 +801,7 @@ in
     mango
     sixos-screenshot
     sixos-portal-choose   # which screen or window to share (instantmenu + slurp)
-    nnn                   # the file manager, and the file picker (`sixos-filechooser`)
+    nnn.package           # the file manager, and the file picker (`sixos-filechooser`)
   ] ++ lib.optionals keepassxc [
     sixos-secrets       # KeePassXC, with the settings the Secret Service needs
     secrets-service     # ... and what starts it when something asks for a secret

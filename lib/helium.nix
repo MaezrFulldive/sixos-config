@@ -1,4 +1,9 @@
-# Helium's own Linux build; nixpkgs has none, and compiling a Chromium takes
+# Helium: Chromium without Google, and the default browser if it's here:
+# `(package "helium")`. It plays DRM streams; the first such site asks to
+# download Widevine. It only accepts a Widevine it downloaded itself, so
+# there's nothing to configure.
+#
+# This is Helium's own Linux build; nixpkgs has none, and compiling a Chromium takes
 # hours. It needs nixpkgs' program loader and its libraries in
 # LD_LIBRARY_PATH. libudev-zero replaces systemd's libudev, which finds
 # nothing here (and causes a harmless "no version information" message).

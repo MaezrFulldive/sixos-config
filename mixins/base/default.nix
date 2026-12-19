@@ -2,7 +2,7 @@
 # nix-daemon. Always first in a host's list.
 # Settings: username (required), uid, packages, locale, timezone,
 # keyboard-layout, keyboard-variant, console-keymap
-{ lib, infuse, sources, name, settings, personal, host, pkgs, desktop-pkgs, ... }:
+{ lib, infuse, sources, name, settings, personal, session-env, host, pkgs, desktop-pkgs, ... }:
 
 let
   username = settings.username
@@ -79,9 +79,10 @@ in
     '';
     "etc/zoneinfo" = timezone.zoneinfo;
     "etc/localtime" = timezone.localtime;
-    "etc/profile" = pkgs.writeText "profile" ''
-      # /run/six/bin first: that's where the setuid-root doas lives
-      export PATH=/run/six/bin:/run/current-system/sw/bin
+    "etc/profile" = pkgs.writeText "profile" (''
+      # /run/six/bin first: that's where the setuid-root doas lives.
+      # /run/wrappers/bin has the other setuid helpers, like fusermount3.
+      export PATH=/run/six/bin:/run/wrappers/bin:/run/current-system/sw/bin
       # .desktop files (the launcher: sixos-launcher), icons, D-Bus services, man pages ...
       export XDG_DATA_DIRS=/run/current-system/sw/share
       # https certificates, for git, curl, nix ...
@@ -98,7 +99,9 @@ in
       export EDITOR=vim PAGER=less
       export TZ=${timezone.env.TZ} TZDIR=${timezone.env.TZDIR}
       export LANG=${locale-env.LANG} LOCALE_ARCHIVE_2_27=${locale-env.LOCALE_ARCHIVE_2_27}
-    '';
+      # what mixins set with `session-env.NAME.__assign = "value";`
+    '' + lib.concatStrings (lib.mapAttrsToList
+      (k: v: "export ${k}=${lib.escapeShellArg v}\n") session-env));
     "etc/nix/nix.conf" = pkgs.writeText "nix.conf" ''
       build-users-group = _nixbld
       ssl-cert-file = ${ca-file}

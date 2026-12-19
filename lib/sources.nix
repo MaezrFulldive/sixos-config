@@ -38,20 +38,28 @@ let
     };
   };
 
+  # programs that nixpkgs doesn't have, so `(package "helium")` finds them
+  extra-packages-overlay = final: prev: {
+    helium = import ./helium.nix { inherit (final) lib; p = final; };
+    inherit (import discord-phoenix-nix { pkgs = final; })
+      discord-phoenix                # (package "discord-phoenix")
+      discord-phoenix-experiments;   # the same, with Discord's Experiments settings shown
+  };
+
   desktop-pkgs = import nixpkgs-desktop-path {
     localSystem = "x86_64-linux";
     # Software that isn't free has to be listed here to be allowed.
     config.allowUnfreePredicate = p: builtins.elem (p.pname or (builtins.parseDrvName p.name).name) [
       "claude-code"   # mixins/dev.nix
       # nixpkgs asks about both names
-      "discord"
+      "discord"           # (package "discord")
       "discord-unwrapped"
-      "discord-phoenix"
+      "discord-phoenix"   # (package "discord-phoenix"), either variant
       # Septabee has no published license
       "septabee"
       "septabee-unwrapped"
     ];
-    overlays = [ claude-code-overlay ];
+    overlays = [ claude-code-overlay extra-packages-overlay ];
   };
 
   # the driver for the X280's fingerprint reader
@@ -67,17 +75,16 @@ let
     inherit (pins.septabee-nix) sha256;
   };
 
-  discord-phoenix-patcher = builtins.fetchTarball {
-    name = "discord-phoenix-patcher";
-    url = "${pins.discord-phoenix-patcher.url}/archive/${pins.discord-phoenix-patcher.rev}.tar.gz";
-    inherit (pins.discord-phoenix-patcher) sha256;
-  };
-
-  # unofficial; see mixins/discord-phoenix.nix
-  discord-phoenix = desktop-pkgs.callPackage ./discord-phoenix.nix {
-    pin = pins.discord-phoenix;
-    patcher = discord-phoenix-patcher;
-  };
+  # Discord Phoenix, unofficial: Discord's unfinished native client, patched
+  # to skip its invitation check. Packaged in its own repository.
+  discord-phoenix-nix =
+    if pins.discord-phoenix-nix.rev == "" then
+      throw "discord-phoenix-nix isn't pinned yet: push it to ${pins.discord-phoenix-nix.url}, then run `scripts/update-pins.py --only discord-phoenix-nix`"
+    else builtins.fetchTarball {
+      name = "discord-phoenix-nix";
+      url = "${pins.discord-phoenix-nix.url}/archive/${pins.discord-phoenix-nix.rev}.tar.gz";
+      inherit (pins.discord-phoenix-nix) sha256;
+    };
 
   zsh-helix-mode = builtins.fetchTarball {
     name = "zsh-helix-mode";
@@ -109,6 +116,5 @@ let
 in
 {
   inherit pins sixos-upstream sixos-path nixpkgs-path nixpkgs-desktop-path desktop-pkgs yants-file
-    thinkpadx280-fprintd septabee-nix zsh-helix-mode
-    discord-phoenix;
+    thinkpadx280-fprintd septabee-nix zsh-helix-mode;
 }
