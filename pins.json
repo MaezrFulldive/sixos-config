@@ -35,9 +35,9 @@
     "sha256": "0lqqrvb8d0xn33qci7v69wx8xx8b817060dkc736qvr4nbh6cg7q"
   },
   "discord-phoenix": {
-    "version": "2.0.101686",
-    "url": "https://development.dl2.discordapp.net/distro/phoenix/development/linux/x64/2.0.101686/full.distro",
-    "sha256": "253df6c909d67dcc0086a0ddc2b946dd1f8fbd455010093b89b55af6723a4e2c"
+    "version": "2.0.101991",
+    "url": "https://development.dl2.discordapp.net/distro/phoenix/development/linux/x64/2.0.101991/full.distro",
+    "sha256": "9f61eb27b665b2cdb22d77c286f62041c1a603a37b678565e51e9d8d95f1e141"
   },
   "discord-phoenix-patcher": {
     "url": "https://github.com/Vendicated/DiscordPhoenixPatcher",
